@@ -68,7 +68,10 @@ jobs:
           $code = $LASTEXITCODE
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           if ($code -ne 0) {
-            Write-Host "---- server output ----"; Get-Content server-out.log -Tail 80; Get-Content server-err.log -Tail 40
+            Write-Host "---- server output ----"
+            Get-Content server-out.log | Where-Object { $_ -notmatch "Downloading \d+% of" } | Select-Object -First 300
+            Write-Host "---- server errors ----"
+            Get-Content server-err.log -Tail 60
           }
           exit $code
 

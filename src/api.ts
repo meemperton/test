@@ -97,9 +97,11 @@ export async function waitForServer(timeoutMs = 120_000, onTick?: (secs: number)
     try {
       await gql<{ aboutServer: { version: string } }>("query { aboutServer { version } }");
       return;
-    } catch {
+    } catch (e) {
       const elapsed = Date.now() - start;
-      if (elapsed > timeoutMs) throw new ApiError("The manga engine didn't start in time.");
+      if (elapsed > timeoutMs) {
+        throw new ApiError(`The manga engine didn't start in time. Last answer: ${(e as Error).message}`);
+      }
       onTick?.(Math.round(elapsed / 1000));
       await new Promise((r) => setTimeout(r, 1000));
     }
