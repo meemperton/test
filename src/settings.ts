@@ -9,6 +9,7 @@ export interface Settings {
   backupSourceId: string | null;
   readerMode: ReaderMode;
   showNsfw: boolean;
+  theme: string;
 }
 
 const DEFAULTS: Settings = {
@@ -16,6 +17,7 @@ const DEFAULTS: Settings = {
   backupSourceId: null,
   readerMode: "eclipse",
   showNsfw: false,
+  theme: "sunset",
 };
 
 const KEY = "shiori.settings";

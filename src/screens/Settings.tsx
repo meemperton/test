@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { THEMES } from "../theme";
 import { createBackup, getRestoreStatus, listSources, restoreBackup, type Source } from "../api";
 import { updateSettings, useSettings, type ReaderMode } from "../settings";
 import { previewEclipseBackup, runEclipseImport, type ImportProgress, type ImportResult } from "../backup/importEclipse";
@@ -6,13 +8,14 @@ import type { ImportPlan } from "../backup/eclipse";
 import Extensions from "./Extensions";
 import Icon from "../components/Icon";
 
-type Section = "sources" | "reader" | "backup" | "about";
+type Section = "appearance" | "sources" | "reader" | "backup" | "about";
 
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
+  { id: "appearance", label: "Appearance", icon: "sparkle" },
   { id: "sources", label: "Sources", icon: "puzzle" },
   { id: "reader", label: "Reader", icon: "list" },
   { id: "backup", label: "Backup & restore", icon: "download" },
-  { id: "about", label: "About", icon: "sparkle" },
+  { id: "about", label: "About", icon: "heart" },
 ];
 
 export const READER_MODES: { id: ReaderMode; name: string; desc: string }[] = [
@@ -23,7 +26,7 @@ export const READER_MODES: { id: ReaderMode; name: string; desc: string }[] = [
 ];
 
 export default function Settings() {
-  const [section, setSection] = useState<Section>("sources");
+  const [section, setSection] = useState<Section>("appearance");
   return (
     <div className="page settings">
       <header className="page-header">
@@ -32,13 +35,20 @@ export default function Settings() {
       <div className="settings-layout">
         <nav className="settings-nav">
           {SECTIONS.map((s) => (
-            <button key={s.id} className={`tab ${section === s.id ? "active" : ""}`} onClick={() => setSection(s.id)}>
+            <button
+              key={s.id}
+              className={`tab ${section === s.id ? "active" : ""}`}
+              onClick={() => setSection(s.id)}
+              aria-current={section === s.id ? "page" : undefined}
+            >
+              {section === s.id && <motion.span layoutId="settings-highlight" className="tab-highlight" />}
               <Icon name={s.icon} size={16} />
               <span>{s.label}</span>
             </button>
           ))}
         </nav>
         <div className="settings-body">
+          {section === "appearance" && <AppearanceSection />}
           {section === "sources" && <SourcesSection />}
           {section === "reader" && <ReaderSection />}
           {section === "backup" && <BackupSection />}
@@ -46,6 +56,41 @@ export default function Settings() {
         </div>
       </div>
     </div>
+  );
+}
+
+function AppearanceSection() {
+  const settings = useSettings();
+  return (
+    <section className="card">
+      <h3>Theme</h3>
+      <div className="theme-grid" role="radiogroup" aria-label="Theme">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            role="radio"
+            aria-checked={settings.theme === t.id}
+            className={`theme-swatch ${settings.theme === t.id ? "active" : ""}`}
+            onClick={() => updateSettings({ theme: t.id })}
+          >
+            <span
+              className="swatch-art"
+              style={{
+                background: `radial-gradient(circle at 25% 30%, ${t.blobs[0]}, transparent 60%),
+                  radial-gradient(circle at 80% 70%, ${t.blobs[1]}, transparent 55%),
+                  radial-gradient(circle at 60% 10%, ${t.blobs[2]}, transparent 50%),
+                  linear-gradient(135deg, ${t.base[0]}, ${t.base[1]})`,
+              }}
+            >
+              <span className="swatch-dot" style={{ background: t.accent }} />
+            </span>
+            <span className="swatch-name">
+              {settings.theme === t.id && <Icon name="check" size={14} />} {t.name}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

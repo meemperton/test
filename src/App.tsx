@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
 import { initServerUrl, waitForServer } from "./api";
-import { loadSettings } from "./settings";
+import { loadSettings, useSettings } from "./settings";
+import { applyTheme, themeById } from "./theme";
+import Backdrop from "./components/Backdrop";
 import { loadActivity } from "./activity";
 import Icon from "./components/Icon";
 import Home from "./screens/Home";
@@ -36,10 +39,31 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 
 type Boot = { state: "starting"; secs: number } | { state: "ready" } | { state: "failed"; message: string };
 
+// Show the last theme straight away, before the engine (which stores settings) is up.
+const CACHED_THEME = "shiori.theme";
+try {
+  applyTheme(themeById(localStorage.getItem(CACHED_THEME) ?? undefined));
+} catch {
+  applyTheme(themeById(undefined));
+}
+
+/** Gentle spring used across the app. */
+export const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
+
 export default function App() {
   const [boot, setBoot] = useState<Boot>({ state: "starting", secs: 0 });
   const [stack, setStack] = useState<Route[]>([{ name: "home" }]);
   const route = stack[stack.length - 1];
+  const settings = useSettings();
+
+  useEffect(() => {
+    applyTheme(themeById(settings.theme));
+    try {
+      localStorage.setItem(CACHED_THEME, settings.theme);
+    } catch {
+      /* fine: the theme just won't show before the engine starts */
+    }
+  }, [settings.theme]);
 
   const start = () => {
     setBoot({ state: "starting", secs: 0 });
@@ -72,6 +96,8 @@ export default function App() {
 
   if (boot.state !== "ready") {
     return (
+      <>
+      <Backdrop />
       <div className="boot">
         <img className="boot-icon" src="/icon.png" alt="" />
         <div className="boot-name">Shiori</div>
@@ -90,6 +116,7 @@ export default function App() {
           </>
         )}
       </div>
+      </>
     );
   }
 
@@ -99,30 +126,50 @@ export default function App() {
 
   const tab = stack[0].name as Tab;
   return (
-    <div className="shell">
-      <nav className="sidebar">
-        <div className="brand">
-          <img src="/icon.png" alt="" />
-          <span>Shiori</span>
-        </div>
-        {TABS.map((t) => (
-          <button key={t.id} className={`tab ${tab === t.id ? "active" : ""}`} onClick={() => nav.tab(t.id)}>
-            <Icon name={t.icon} />
-            <span>{t.label}</span>
-            {t.id === "search" && <kbd>Ctrl K</kbd>}
-          </button>
-        ))}
-      </nav>
-      <main className="panel">
-        <div className="panel-scroll" key={stack.length + route.name}>
-          {route.name === "home" && <Home nav={nav} />}
-          {route.name === "search" && <Search nav={nav} initialQuery={route.query} />}
-          {route.name === "library" && <Library nav={nav} />}
-          {route.name === "history" && <History nav={nav} />}
-          {route.name === "settings" && <Settings />}
-          {route.name === "manga" && <MangaView mangaId={route.mangaId} nav={nav} />}
-        </div>
-      </main>
-    </div>
+    <MotionConfig reducedMotion="user" transition={spring}>
+      <Backdrop />
+      <div className="shell">
+        <nav className="sidebar" aria-label="Main">
+          <div className="brand">
+            <img src="/icon.png" alt="" />
+            <span>Shiori</span>
+          </div>
+          <LayoutGroup id="sidebar">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                className={`tab ${tab === t.id ? "active" : ""}`}
+                onClick={() => nav.tab(t.id)}
+                aria-current={tab === t.id ? "page" : undefined}
+              >
+                {tab === t.id && <motion.span layoutId="tab-highlight" className="tab-highlight" />}
+                <Icon name={t.icon} />
+                <span>{t.label}</span>
+                {t.id === "search" && <kbd>Ctrl K</kbd>}
+              </button>
+            ))}
+          </LayoutGroup>
+        </nav>
+        <main className="panel">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div
+              className="panel-scroll"
+              key={`${stack.length}-${route.name}-${"mangaId" in route ? route.mangaId : ""}`}
+              initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              exit={{ opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.12 } }}
+              transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+            >
+              {route.name === "home" && <Home nav={nav} />}
+              {route.name === "search" && <Search nav={nav} initialQuery={route.query} />}
+              {route.name === "library" && <Library nav={nav} />}
+              {route.name === "history" && <History nav={nav} />}
+              {route.name === "settings" && <Settings />}
+              {route.name === "manga" && <MangaView mangaId={route.mangaId} nav={nav} />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }

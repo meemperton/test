@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import {
   fetchMangaAndChapters,
   getMangaAndChapters,
@@ -11,6 +12,7 @@ import {
 } from "../api";
 import type { Nav } from "../App";
 import Icon from "../components/Icon";
+import { Skeleton } from "../components/Skeleton";
 
 const STATUS: Record<string, string> = {
   ONGOING: "Ongoing",
@@ -129,16 +131,23 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
         </header>
 
         {!manga && !error && (
-          <div className="center">
-            <div className="spinner" />
+          <div className="manga-hero" aria-busy="true">
+            <Skeleton className="hero-cover" />
+            <div className="hero-info">
+              <Skeleton className="sk-line big" style={{ width: "55%" }} />
+              <Skeleton className="sk-line" style={{ width: "30%" }} />
+              <Skeleton className="sk-pill" />
+              <Skeleton className="sk-line" style={{ width: "80%" }} />
+              <Skeleton className="sk-line" style={{ width: "70%" }} />
+            </div>
           </div>
         )}
 
         {manga && (
           <div className="manga-hero">
-            <div className="hero-cover">
+            <motion.div className="hero-cover" layoutId={`cover-${manga.id}`}>
               {cover ? <img src={cover} alt="" /> : <div className="cover-placeholder">{manga.title.slice(0, 1)}</div>}
-            </div>
+            </motion.div>
             <div className="hero-info">
               <h1>{manga.title}</h1>
               {(manga.author || manga.artist) && (

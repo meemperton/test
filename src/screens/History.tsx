@@ -4,6 +4,7 @@ import { computeStats, loadActivity } from "../activity";
 import type { Nav } from "../App";
 import Cover from "../components/Cover";
 import Icon from "../components/Icon";
+import { RowsSkeleton } from "../components/Skeleton";
 
 function dayLabel(d: Date): string {
   const today = new Date();
@@ -81,11 +82,7 @@ export default function History({ nav }: { nav: Nav }) {
       )}
 
       {error && <div className="error-box">{error}</div>}
-      {items === null && !error && (
-        <div className="center">
-          <div className="spinner" />
-        </div>
-      )}
+      {items === null && !error && <RowsSkeleton count={6} />}
       {items?.length === 0 && <div className="empty">Nothing read yet.</div>}
 
       {groups.map((g) => (

@@ -6,6 +6,7 @@ import { forYou, topGenres, trending, type Rec } from "../anilist";
 import type { Nav } from "../App";
 import Icon from "../components/Icon";
 import Cover from "../components/Cover";
+import { Skeleton } from "../components/Skeleton";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -73,7 +74,19 @@ export default function Home({ nav }: { nav: Nav }) {
 
   return (
     <div className="home">
-      {hero ? (
+      {history === null ? (
+        <section className="hero" aria-busy="true">
+          <div className="hero-top">
+            <div className="hero-greeting">{greeting()}</div>
+          </div>
+          <div className="hero-card glass">
+            <div className="grow">
+              <Skeleton className="sk-line" style={{ width: "30%" }} />
+              <Skeleton className="sk-line big" style={{ width: "45%" }} />
+            </div>
+          </div>
+        </section>
+      ) : hero ? (
         <section className="hero" onClick={() => nav.push({ name: "manga", mangaId: hero.manga.id })}>
           <div className="hero-bg" style={{ backgroundImage: `url("${serverAsset(hero.manga.thumbnailUrl)}")` }} />
           <div className="hero-shade" />

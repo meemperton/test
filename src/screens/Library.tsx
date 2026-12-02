@@ -3,6 +3,7 @@ import { getCategories, getLibrary, type Category, type LibraryManga } from "../
 import type { Nav } from "../App";
 import MangaCard from "../components/MangaCard";
 import Icon from "../components/Icon";
+import { GridSkeleton } from "../components/Skeleton";
 
 type Sort = "recent" | "title" | "unread";
 
@@ -65,11 +66,7 @@ export default function Library({ nav }: { nav: Nav }) {
       )}
 
       {error && <div className="error-box">{error}</div>}
-      {items === null && !error && (
-        <div className="center">
-          <div className="spinner" />
-        </div>
-      )}
+      {items === null && !error && <GridSkeleton count={12} />}
       {items?.length === 0 && (
         <div className="empty card">
           <p>Your library is empty.</p>
@@ -78,12 +75,13 @@ export default function Library({ nav }: { nav: Nav }) {
       )}
 
       <div className="grid">
-        {visible.map((m) => (
+        {visible.map((m, i) => (
           <MangaCard
             key={m.id}
             manga={m}
             badge={m.unreadCount || undefined}
             showLibrary={false}
+            index={i}
             onClick={() => nav.push({ name: "manga", mangaId: m.id })}
           />
         ))}

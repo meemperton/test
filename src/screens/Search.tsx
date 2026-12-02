@@ -12,6 +12,7 @@ import type { Nav } from "../App";
 import { updateSettings, useSettings } from "../settings";
 import Icon from "../components/Icon";
 import MangaCard from "../components/MangaCard";
+import { GridSkeleton } from "../components/Skeleton";
 import FilterPanel, { countActive, toFilterChanges, type FilterValues } from "../components/FilterPanel";
 
 type Mode = "POPULAR" | "LATEST" | "SEARCH";
@@ -247,9 +248,10 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
         </p>
       )}
 
+      {loading && results.length === 0 && <GridSkeleton count={12} />}
       <div className="grid">
-        {results.map((m) => (
-          <MangaCard key={m.id} manga={m} onClick={() => nav.push({ name: "manga", mangaId: m.id })} />
+        {results.map((m, i) => (
+          <MangaCard key={m.id} manga={m} index={i % 24} onClick={() => nav.push({ name: "manga", mangaId: m.id })} />
         ))}
       </div>
 
@@ -263,7 +265,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
       )}
       {!loading && !error && results.length === 0 && sourceId && <div className="empty">Nothing found.</div>}
       <div ref={sentinel} className="center">
-        {loading && <div className="spinner" />}
+        {loading && results.length > 0 && <div className="spinner" />}
       </div>
     </div>
   );
