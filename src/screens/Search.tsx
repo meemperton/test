@@ -66,6 +66,9 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
       .catch(() => setFilters([]));
   }, [sourceId]);
 
+  // Filters only matter for searches, so browsing doesn't reload when they arrive.
+  const searchFilters = active.mode === "SEARCH" ? filters : null;
+
   const run = useCallback(
     async (nextPage: number, reset: boolean) => {
       if (!sourceId) return;
@@ -74,7 +77,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
       setError(null);
       if (reset) setFellBack(null);
       try {
-        const changes = filters ? toFilterChanges(filters, active.filters) : [];
+        const changes = searchFilters ? toFilterChanges(searchFilters, active.filters) : [];
         const fetchFrom = (sid: string) =>
           active.mode === "SEARCH"
             ? searchSource(sid, nextPage, active.query, sid === sourceId ? changes : [])
@@ -104,7 +107,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
         if (id === reqId.current) setLoading(false);
       }
     },
-    [sourceId, active, filters, backupSource],
+    [sourceId, active, searchFilters, backupSource],
   );
 
   useEffect(() => {

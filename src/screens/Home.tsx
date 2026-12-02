@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { getHistory, getLibrary, serverAsset, type HistoryItem } from "../api";
+import { getHistory, getLibrary, getMangaAndChapters, serverAsset, type HistoryItem } from "../api";
+import { continueTarget } from "./MangaView";
 import { computeStats, loadActivity, onActivityChange, today, type ActivityEntry } from "../activity";
 import { forYou, topGenres, trending, type Rec } from "../anilist";
 import type { Nav } from "../App";
@@ -55,6 +56,18 @@ export default function Home({ nav }: { nav: Nav }) {
   }, []);
 
   const recent = useMemo(() => distinctByManga(history ?? []), [history]);
+
+  // Opens the right chapter: where you stopped, or the next one if you finished it.
+  const resume = async (h: HistoryItem) => {
+    let chapterId = h.chapter.id;
+    if (h.chapter.isRead) {
+      const target = await getMangaAndChapters(h.manga.id)
+        .then(({ chapters }) => continueTarget(chapters))
+        .catch(() => null);
+      if (target) chapterId = target.chapter.id;
+    }
+    nav.push({ name: "reader", mangaId: h.manga.id, chapterId });
+  };
   const hero = recent[0];
   const stats = useMemo(() => computeStats(activity), [activity]);
 
@@ -94,7 +107,7 @@ export default function Home({ nav }: { nav: Nav }) {
               title="Continue reading"
               onClick={(e) => {
                 e.stopPropagation();
-                nav.push({ name: "reader", mangaId: hero.manga.id, chapterId: hero.chapter.id });
+                resume(hero);
               }}
             >
               <Icon name="play" size={22} fill />
@@ -130,7 +143,7 @@ export default function Home({ nav }: { nav: Nav }) {
                 <button
                   key={h.manga.id}
                   className="continue-row"
-                  onClick={() => nav.push({ name: "reader", mangaId: h.manga.id, chapterId: h.chapter.id })}
+                  onClick={() => resume(h)}
                 >
                   <Cover src={h.manga.thumbnailUrl} title={h.manga.title} className="thumb" />
                   <div className="grow">
