@@ -1,4 +1,4 @@
-# MangaDesk
+# Shiori
 
 A Windows manga reader in the style of Eclipse (iOS). It uses the same extensions as Mihon/Tachiyomi,
 such as the ones in the Keiyoushi repository.
@@ -24,7 +24,7 @@ Arrow keys turn pages, and Esc goes back. Your place in each chapter is saved au
 - Extensions are Android plug-ins, so they can't run directly on Windows. The app bundles
   [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (MPL-2.0), which runs them on a PC,
   along with its own Java runtime. It starts in the background when the app opens and stops when it closes.
-- Its data (installed extensions, reading progress) lives in `%APPDATA%\com.meemperton.mangadesk\suwayomi`.
+- Its data (installed extensions, reading progress) lives in `%APPDATA%\com.meemperton.shiori\suwayomi`.
   `server-output.log` there helps with troubleshooting.
 
 ## Building

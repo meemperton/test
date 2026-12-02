@@ -1,4 +1,4 @@
-//! Desktop shell for MangaDesk.
+//! Desktop shell for Shiori.
 //!
 //! On start it launches the bundled Suwayomi server (a Java program that runs
 //! Mihon/Tachiyomi extensions) on a free local port, and stops it when the app closes.
@@ -54,7 +54,7 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
         .filter(|d| java_path(d).exists() && d.join("Suwayomi-Server.jar").exists());
 
     let Some(server_dir) = bundled else {
-        let url = std::env::var("MANGADESK_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:4567".into());
+        let url = std::env::var("SHIORI_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:4567".into());
         return ServerState { url, error: None, child: Mutex::new(None) };
     };
 
@@ -65,7 +65,7 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
         .path()
         .app_data_dir()
         .map(|d| d.join("suwayomi"))
-        .unwrap_or_else(|_| std::env::temp_dir().join("mangadesk-suwayomi"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("shiori-suwayomi"));
     let _ = fs::create_dir_all(&data_dir);
 
     // Keep the server's output in a log file for troubleshooting.
@@ -164,7 +164,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![server_url])
         .build(tauri::generate_context!())
-        .expect("error while starting MangaDesk")
+        .expect("error while starting Shiori")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<ServerState>() {

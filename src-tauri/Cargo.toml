@@ -1,11 +1,11 @@
 [package]
-name = "manga-desk"
+name = "shiori"
 version = "0.1.0"
 description = "A desktop manga reader for Mihon/Tachiyomi extensions"
 edition = "2021"
 
 [lib]
-name = "manga_desk_lib"
+name = "shiori_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

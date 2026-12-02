@@ -46,7 +46,7 @@ export default function App() {
   if (boot.state !== "ready") {
     return (
       <div className="boot">
-        <div className="boot-logo">MangaDesk</div>
+        <div className="boot-logo">Shiori</div>
         {boot.state === "starting" ? (
           <>
             <div className="spinner" />
@@ -73,7 +73,7 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="sidebar">
-        <div className="brand">MangaDesk</div>
+        <div className="brand">Shiori</div>
         <button className={`tab ${tab === "browse" ? "active" : ""}`} onClick={() => goTab({ name: "browse" })}>
           <span className="tab-icon">🧭</span> Browse
         </button>
