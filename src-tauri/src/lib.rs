@@ -37,7 +37,7 @@ fn free_port() -> u16 {
 }
 
 fn java_path(server_dir: &Path) -> PathBuf {
-    let bin = server_dir.join("jre").join("bin");
+    let bin = server_dir.join("runtime").join("bin");
     if cfg!(windows) {
         bin.join("java.exe")
     } else {
@@ -51,7 +51,7 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
     let server_dir = resource_dir.map(|d| d.join("server"));
     let bundled = server_dir
         .as_ref()
-        .filter(|d| java_path(d).exists() && d.join("Suwayomi-Server.jar").exists());
+        .filter(|d| java_path(d).exists() && d.join("bin").join("Suwayomi-Server.jar").exists());
 
     let Some(server_dir) = bundled else {
         let url = std::env::var("SHIORI_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:4567".into());
@@ -88,7 +88,7 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
         .arg(format!("{cfg}.initialOpenInBrowserEnabled=false"))
         .arg(format!("{cfg}.systemTrayEnabled=false"))
         .arg("-jar")
-        .arg(server_dir.join("Suwayomi-Server.jar"))
+        .arg(server_dir.join("bin").join("Suwayomi-Server.jar"))
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err);

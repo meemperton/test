@@ -34,11 +34,18 @@ jobs:
       - name: Download the Suwayomi server
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force src-tauri/server | Out-Null
+          New-Item -ItemType Directory -Force src-tauri/server/bin | Out-Null
           gh release download --repo Suwayomi/Suwayomi-Server --pattern "Suwayomi-Server-*.jar" --dir dl-jar
           $jar = Get-ChildItem dl-jar/*.jar | Select-Object -First 1
           Write-Host "Using $($jar.Name)"
-          Copy-Item $jar.FullName src-tauri/server/Suwayomi-Server.jar
+          Copy-Item $jar.FullName src-tauri/server/bin/Suwayomi-Server.jar
+
+      - name: Keep a copy of the server for local testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: suwayomi-server-jar
+          path: src-tauri/server/bin/Suwayomi-Server.jar
+          retention-days: 3
 
       - name: Download a Java runtime (Temurin 25, same version Suwayomi ships with)
         shell: pwsh
@@ -46,7 +53,7 @@ jobs:
           Invoke-WebRequest "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jre/hotspot/normal/eclipse" -OutFile jre.zip
           Expand-Archive jre.zip -DestinationPath dl-jre
           $dir = Get-ChildItem dl-jre -Directory | Select-Object -First 1
-          Move-Item $dir.FullName src-tauri/server/jre
+          Move-Item $dir.FullName src-tauri/server/runtime
 
       - run: npm ci
 
@@ -54,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           $data = Join-Path $env:RUNNER_TEMP "suwayomi-data"
-          $p = Start-Process -FilePath src-tauri/server/jre/bin/java.exe -PassThru -NoNewWindow `
+          $p = Start-Process -FilePath src-tauri/server/runtime/bin/java.exe -PassThru -NoNewWindow `
             -RedirectStandardOutput server-out.log -RedirectStandardError server-err.log `
             -ArgumentList @(
               "-Dsuwayomi.tachidesk.config.server.rootDir=$data",
@@ -63,7 +70,7 @@ jobs:
               "-Dsuwayomi.tachidesk.config.server.webUIEnabled=false",
               "-Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false",
               "-Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false",
-              "-jar", "src-tauri/server/Suwayomi-Server.jar")
+              "-jar", (Resolve-Path src-tauri/server/bin/Suwayomi-Server.jar).Path)
           node --experimental-strip-types scripts/smoke-test.ts
           $code = $LASTEXITCODE
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
