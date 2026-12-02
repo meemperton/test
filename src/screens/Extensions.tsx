@@ -10,6 +10,7 @@ import {
   type ExtensionStore,
 } from "../api";
 import { langName } from "../lang";
+import { updateSettings, useSettings } from "../settings";
 
 export default function Extensions() {
   const [stores, setStores] = useState<ExtensionStore[]>([]);
@@ -21,7 +22,8 @@ export default function Extensions() {
   const [addingRepo, setAddingRepo] = useState(false);
   const [search, setSearch] = useState("");
   const [lang, setLang] = useState("all");
-  const [showNsfw, setShowNsfw] = useState(false);
+  const showNsfw = useSettings().showNsfw;
+  const setShowNsfw = (v: boolean) => updateSettings({ showNsfw: v });
 
   const refresh = async () => {
     setLoading(true);
@@ -130,16 +132,16 @@ export default function Extensions() {
   );
 
   return (
-    <div className="page">
-      <header className="page-header">
-        <h1>Extensions</h1>
+    <div>
+      <div className="row between">
+        <p className="muted small">Sources come from extension repositories, the same ones Mihon and Eclipse use.</p>
         <button className="btn" onClick={refresh} disabled={loading}>
           ↻ Refresh
         </button>
-      </header>
+      </div>
 
-      <section className="card">
-        <h2>Repositories</h2>
+      <section className="subcard">
+        <h3>Repositories</h3>
         <p className="muted small">
           Paste the link to a Mihon/Tachiyomi extension repository (it usually ends in <code>repo.json</code> or{" "}
           <code>index.min.json</code>).

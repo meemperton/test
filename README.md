@@ -11,12 +11,32 @@ such as the ones in the Keiyoushi repository.
 
 ## Use it
 
-1. Open **Extensions** and paste an extension repository link into the box (it ends in `repo.json`), then click **Add**.
-2. Install the sources you want.
-3. Open **Browse**, pick a source, find a manga and start reading.
+The sidebar has five tabs:
 
-In the reader, pick **Long strip** (webtoons) or **Pages** (left-to-right or right-to-left manga) at the top.
-Arrow keys turn pages, and Esc goes back. Your place in each chapter is saved automatically.
+- **Home**: continue where you left off, recently viewed, your reading streak, and recommendations from AniList.
+- **Search**: searches your main source, and falls back to your backup source if it fails or finds nothing.
+  The filter button shows the source's own tags and sort options. Ctrl+K opens it from anywhere.
+- **Library**: series you've added (the heart on a series page), with unread counts and categories.
+- **History**: everything you've read, by day, with streak stats.
+- **Settings**: sources and extensions, the default reading mode, and backups.
+
+### Coming from Eclipse
+
+Settings → Backup & restore → **Import from Eclipse**, then pick your `.eclipsebk` file. Shiori adds your
+extension repository, installs your sources, and restores your library, categories, read chapters, page
+positions, reading history, streak and main source.
+
+### Reading
+
+Pick a mode at the top of the reader (or set the default in Settings):
+
+- **Continuous scroll**: one endless strip. The next chapter joins on as you near the end.
+- **Vertical pages**: one page at a time, sliding up like Eclipse. Keep scrolling past the last page to
+  move on to the next chapter.
+- **Pages, left to right / right to left**: classic page turning.
+
+Arrow keys, Space and Page Up/Down move through pages, and Esc leaves the reader. Menus fade while you read
+and come back when you move the mouse.
 
 ## How it works
 

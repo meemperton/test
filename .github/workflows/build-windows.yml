@@ -71,7 +71,7 @@ jobs:
               "-Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false",
               "-Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false",
               "-jar", (Resolve-Path src-tauri/server/bin/Suwayomi-Server.jar).Path)
-          node --experimental-strip-types scripts/smoke-test.ts
+          npx tsx scripts/smoke-test.ts
           $code = $LASTEXITCODE
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           if ($code -ne 0) {

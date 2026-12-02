@@ -32,6 +32,8 @@ export interface Manga {
   id: number;
   title: string;
   thumbnailUrl: string | null;
+  inLibrary?: boolean;
+  unreadCount?: number;
   author?: string | null;
   artist?: string | null;
   description?: string | null;
@@ -51,6 +53,7 @@ export interface Chapter {
   isRead: boolean;
   lastPageRead: number;
   pageCount: number;
+  lastReadAt?: string; // seconds, as a string
 }
 
 let baseUrl = "http://127.0.0.1:4567";
@@ -73,7 +76,7 @@ export function serverAsset(path: string | null | undefined): string | undefined
 
 export class ApiError extends Error {}
 
-async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/api/graphql`, {
@@ -188,8 +191,8 @@ export async function browseSource(
 
 /* ---------- Manga and chapters ---------- */
 
-const MANGA_FIELDS = "id title thumbnailUrl author artist description genre status sourceId realUrl";
-const CHAPTER_FIELDS = "id name chapterNumber scanlator uploadDate sourceOrder isRead lastPageRead pageCount";
+const MANGA_FIELDS = "id title thumbnailUrl author artist description genre status sourceId realUrl inLibrary";
+const CHAPTER_FIELDS = "id name chapterNumber scanlator uploadDate sourceOrder isRead lastPageRead pageCount lastReadAt";
 
 /** Gets fresh details and chapters from the source. */
 export async function fetchMangaAndChapters(id: number): Promise<{ manga: Manga; chapters: Chapter[] }> {
@@ -229,5 +232,229 @@ export async function saveProgress(chapterId: number, lastPageRead: number, isRe
        updateChapter(input: { id: $id, patch: $patch }) { chapter { id } }
      }`,
     { id: chapterId, patch: isRead ? { lastPageRead, isRead: true } : { lastPageRead } },
+  );
+}
+
+/* ---------- Library ---------- */
+
+export async function setInLibrary(mangaId: number, inLibrary: boolean): Promise<void> {
+  await gql(
+    `mutation($id: Int!, $v: Boolean!) { updateManga(input: { id: $id, patch: { inLibrary: $v } }) { manga { id } } }`,
+    { id: mangaId, v: inLibrary },
+  );
+}
+
+export interface LibraryManga extends Manga {
+  unreadCount: number;
+  lastReadAt: number; // seconds, 0 if never read
+  categoryIds: number[];
+}
+
+export async function getLibrary(): Promise<LibraryManga[]> {
+  const d = await gql<{
+    mangas: {
+      nodes: (Manga & {
+        unreadCount: number;
+        latestReadChapter: { lastReadAt: string } | null;
+        categories: { nodes: { id: number }[] };
+      })[];
+    };
+  }>(
+    `query { mangas(condition: { inLibrary: true }) { nodes {
+        id title thumbnailUrl unreadCount genre
+        latestReadChapter { lastReadAt }
+        categories { nodes { id } }
+    } } }`,
+  );
+  return d.mangas.nodes.map((m) => ({
+    ...m,
+    lastReadAt: Number(m.latestReadChapter?.lastReadAt ?? 0),
+    categoryIds: m.categories.nodes.map((c) => c.id),
+  }));
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  order: number;
+}
+
+export async function getCategories(): Promise<Category[]> {
+  const d = await gql<{ categories: { nodes: Category[] } }>("query { categories { nodes { id name order } } }");
+  return d.categories.nodes.filter((c) => c.id !== 0).sort((a, b) => a.order - b.order);
+}
+
+/* ---------- History ---------- */
+
+export interface HistoryItem {
+  chapter: Chapter & { lastReadAt: string };
+  manga: Manga;
+}
+
+/** Recently read chapters, newest first. */
+export async function getHistory(limit = 200): Promise<HistoryItem[]> {
+  const d = await gql<{ chapters: { nodes: (Chapter & { lastReadAt: string; manga: Manga })[] } }>(
+    `query($first: Int!) {
+       chapters(filter: { lastReadAt: { greaterThan: "0" } }, order: [{ by: LAST_READ_AT, byType: DESC }], first: $first) {
+         nodes { ${CHAPTER_FIELDS} manga { id title thumbnailUrl inLibrary } }
+       }
+     }`,
+    { first: limit },
+  );
+  return d.chapters.nodes.map(({ manga, ...chapter }) => ({ chapter, manga }));
+}
+
+/* ---------- Search filters ---------- */
+
+export type Filter =
+  | { type: "HeaderFilter"; name: string }
+  | { type: "SeparatorFilter"; name: string }
+  | { type: "SelectFilter"; name: string; values: string[]; default: number }
+  | { type: "TextFilter"; name: string; default: string }
+  | { type: "CheckBoxFilter"; name: string; default: boolean }
+  | { type: "TriStateFilter"; name: string; default: TriState }
+  | { type: "SortFilter"; name: string; values: string[]; default: { index: number; ascending: boolean } | null }
+  | { type: "GroupFilter"; name: string; filters: Filter[] };
+export type TriState = "IGNORE" | "INCLUDE" | "EXCLUDE";
+
+export interface FilterChange {
+  position: number;
+  selectState?: number;
+  textState?: string;
+  checkBoxState?: boolean;
+  triState?: TriState;
+  sortState?: { index: number; ascending: boolean };
+  groupChange?: FilterChange;
+}
+
+const LEAF_FILTER_FIELDS = `
+  type: __typename
+  ... on HeaderFilter { name }
+  ... on SeparatorFilter { name }
+  ... on SelectFilter { name values selectDefault: default }
+  ... on TextFilter { name textDefault: default }
+  ... on CheckBoxFilter { name checkDefault: default }
+  ... on TriStateFilter { name triDefault: default }
+  ... on SortFilter { name values sortDefault: default { index ascending } }`;
+
+type RawFilter = Record<string, unknown> & { type: Filter["type"]; name: string; filters?: RawFilter[] };
+
+function normalizeFilter(f: RawFilter): Filter {
+  switch (f.type) {
+    case "SelectFilter":
+      return { type: f.type, name: f.name, values: f.values as string[], default: f.selectDefault as number };
+    case "TextFilter":
+      return { type: f.type, name: f.name, default: (f.textDefault as string) ?? "" };
+    case "CheckBoxFilter":
+      return { type: f.type, name: f.name, default: Boolean(f.checkDefault) };
+    case "TriStateFilter":
+      return { type: f.type, name: f.name, default: (f.triDefault as TriState) ?? "IGNORE" };
+    case "SortFilter":
+      return { type: f.type, name: f.name, values: f.values as string[], default: (f.sortDefault as never) ?? null };
+    case "GroupFilter":
+      return { type: f.type, name: f.name, filters: (f.filters ?? []).map(normalizeFilter) };
+    default:
+      return { type: f.type as "HeaderFilter", name: f.name };
+  }
+}
+
+/** The search options (genres, sort order…) a source offers. */
+export async function getSourceFilters(sourceId: string): Promise<Filter[]> {
+  const d = await gql<{ source: { filters: RawFilter[] } }>(
+    `query($id: LongString!) { source(id: $id) { filters {
+        ${LEAF_FILTER_FIELDS}
+        ... on GroupFilter { name filters { ${LEAF_FILTER_FIELDS} } }
+    } } }`,
+    { id: sourceId },
+  );
+  return d.source.filters.map(normalizeFilter);
+}
+
+/** Search a source by text and/or filters. */
+export async function searchSource(
+  sourceId: string,
+  page: number,
+  query: string,
+  filters: FilterChange[],
+): Promise<{ mangas: Manga[]; hasNextPage: boolean }> {
+  const d = await gql<{ fetchSourceManga: { mangas: Manga[]; hasNextPage: boolean } }>(
+    `mutation($source: LongString!, $page: Int!, $query: String, $filters: [FilterChangeInput!]) {
+       fetchSourceManga(input: { source: $source, type: SEARCH, page: $page, query: $query, filters: $filters }) {
+         hasNextPage
+         mangas { id title thumbnailUrl inLibrary }
+       }
+     }`,
+    { source: sourceId, page, query: query || null, filters: filters.length ? filters : null },
+  );
+  return d.fetchSourceManga;
+}
+
+/* ---------- App data stored on the engine (settings, reading activity) ---------- */
+
+export async function getMeta(key: string): Promise<string | null> {
+  const d = await gql<{ metas: { nodes: { value: string }[] } }>(
+    `query($key: String!) { metas(condition: { key: $key }) { nodes { value } } }`,
+    { key },
+  );
+  return d.metas.nodes[0]?.value ?? null;
+}
+
+export async function setMeta(key: string, value: string): Promise<void> {
+  await gql(
+    `mutation($key: String!, $value: String!) { setGlobalMeta(input: { meta: { key: $key, value: $value } }) { meta { key } } }`,
+    { key, value },
+  );
+}
+
+/* ---------- Backups ---------- */
+
+export interface RestoreStatus {
+  state: string;
+  totalManga: number;
+  mangaProgress: number;
+}
+
+/** Sends a Mihon/Tachiyomi-format backup (.tachibk) to the engine and returns the restore job id. */
+export async function restoreBackup(file: Blob, filename = "backup.tachibk"): Promise<string> {
+  const form = new FormData();
+  form.append(
+    "operations",
+    JSON.stringify({
+      query: `mutation($backup: Upload!) { restoreBackup(input: { backup: $backup }) { id status { state totalManga mangaProgress } } }`,
+      variables: { backup: null },
+    }),
+  );
+  form.append("map", JSON.stringify({ "0": ["variables.backup"] }));
+  form.append("0", file, filename);
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/api/graphql`, { method: "POST", body: form });
+  } catch {
+    throw new ApiError("Can't reach the manga engine.");
+  }
+  const body = await res.json().catch(() => null);
+  if (body?.errors?.length) throw new ApiError(body.errors.map((e: { message: string }) => e.message).join("\n"));
+  if (!body?.data?.restoreBackup?.id) throw new ApiError(`Restore didn't start (${res.status}).`);
+  return body.data.restoreBackup.id;
+}
+
+export async function getRestoreStatus(id: string): Promise<RestoreStatus | null> {
+  const d = await gql<{ restoreStatus: RestoreStatus | null }>(
+    `query($id: String!) { restoreStatus(id: $id) { state totalManga mangaProgress } }`,
+    { id },
+  );
+  return d.restoreStatus;
+}
+
+/** Creates a full backup and returns a download address for it. */
+export async function createBackup(): Promise<string> {
+  const d = await gql<{ createBackup: { url: string } }>("mutation { createBackup(input: {}) { url } }");
+  return serverAsset(d.createBackup.url)!;
+}
+
+export async function markChapterUnread(chapterId: number): Promise<void> {
+  await gql(
+    `mutation($id: Int!) { updateChapter(input: { id: $id, patch: { isRead: false, lastPageRead: 0 } }) { chapter { id } } }`,
+    { id: chapterId },
   );
 }

@@ -1,256 +1,474 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fetchChapterPages, getMangaAndChapters, saveProgress, serverAsset, type Chapter } from "../api";
 import type { Nav } from "../App";
+import { recordActivity } from "../activity";
+import { useSettings, type ReaderMode } from "../settings";
+import { READER_MODES } from "./Settings";
+import Icon from "../components/Icon";
 
-type Mode = "strip" | "ltr" | "rtl";
-type Fit = "width" | "height";
-
-const MODE_LABEL: Record<Mode, string> = {
-  strip: "Long strip",
-  ltr: "Pages (left to right)",
-  rtl: "Pages (right to left)",
-};
-
-function loadSetting<T extends string>(key: string, fallback: T, allowed: readonly T[]): T {
-  try {
-    const v = localStorage.getItem(key) as T | null;
-    return v && allowed.includes(v) ? v : fallback;
-  } catch {
-    return fallback;
-  }
+interface Segment {
+  chapter: Chapter;
+  pages: string[];
 }
-function saveSetting(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* settings just won't be remembered */
-  }
+
+interface Pos {
+  chapterId: number;
+  page: number;
 }
+
+/** How long the end-of-chapter panel must stay in view before Vertical pages moves on. */
+const AUTO_ADVANCE_MS = 700;
 
 export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; chapterId: number; nav: Nav }) {
-  const [pages, setPages] = useState<string[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const settings = useSettings();
+  const [mode, setMode] = useState<ReaderMode>(settings.readerMode);
   const [title, setTitle] = useState("");
-  const [page, setPage] = useState(0);
-  const [mode, setModeState] = useState<Mode>(() => loadSetting("reader.mode", "strip", ["strip", "ltr", "rtl"]));
-  const [fit, setFitState] = useState<Fit>(() => loadSetting("reader.fit", "width", ["width", "height"]));
+  const [chapters, setChapters] = useState<Chapter[]>([]); // oldest first
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [pos, setPos] = useState<Pos>({ chapterId, page: 0 });
+  const [error, setError] = useState<string | null>(null);
+  const [loadingNext, setLoadingNext] = useState(false);
   const [showUi, setShowUi] = useState(true);
-  const startPage = useRef(0);
-  const stripRef = useRef<HTMLDivElement>(null);
+  const [advancing, setAdvancing] = useState(false);
 
-  const setMode = (m: Mode) => {
-    setModeState(m);
-    saveSetting("reader.mode", m);
-  };
-  const setFit = (f: Fit) => {
-    setFitState(f);
-    saveSetting("reader.fit", f);
-  };
+  const scroller = useRef<HTMLDivElement>(null);
+  const pageCache = useRef(new Map<number, Promise<string[]>>());
+  const pendingScroll = useRef<Pos | null>(null);
+  const markedRead = useRef(new Set<number>());
+  const seenPages = useRef(new Set<string>());
+  const lastInteraction = useRef(Date.now());
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load chapter list (for next/previous) and this chapter's pages.
+  const loadPages = useCallback((id: number) => {
+    let p = pageCache.current.get(id);
+    if (!p) {
+      p = fetchChapterPages(id);
+      pageCache.current.set(id, p);
+      p.catch(() => pageCache.current.delete(id));
+    }
+    return p;
+  }, []);
+
+  /* ---------- Loading ---------- */
+
   useEffect(() => {
     let cancelled = false;
-    getMangaAndChapters(mangaId)
-      .then(({ manga, chapters }) => {
+    (async () => {
+      try {
+        const { manga, chapters: list } = await getMangaAndChapters(mangaId);
         if (cancelled) return;
+        const ordered = [...list].sort((a, b) => a.sourceOrder - b.sourceOrder);
         setTitle(manga.title);
-        setChapters(chapters);
-        const current = chapters.find((c) => c.id === chapterId);
-        if (current && !current.isRead && current.lastPageRead > 0) startPage.current = current.lastPageRead;
-      })
-      .catch(() => {})
-      .finally(() =>
-        fetchChapterPages(chapterId)
-          .then((p) => {
-            if (cancelled) return;
-            const start = Math.min(startPage.current, Math.max(p.length - 1, 0));
-            setPages(p);
-            setPage(start);
-          })
-          .catch((e: Error) => !cancelled && setError(e.message)),
-      );
+        setChapters(ordered);
+        const start = ordered.find((c) => c.id === chapterId);
+        if (!start) throw new Error("Chapter not found.");
+        const pages = await loadPages(start.id);
+        if (cancelled) return;
+        const page = !start.isRead && start.lastPageRead > 0 ? Math.min(start.lastPageRead, pages.length - 1) : 0;
+        pendingScroll.current = { chapterId: start.id, page };
+        setSegments([{ chapter: start, pages }]);
+        setPos({ chapterId: start.id, page });
+      } catch (e) {
+        if (!cancelled) setError((e as Error).message);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [mangaId, chapterId]);
+  }, [mangaId, chapterId, loadPages]);
 
-  const ordered = useMemo(() => [...chapters].sort((a, b) => a.sourceOrder - b.sourceOrder), [chapters]);
-  const idx = ordered.findIndex((c) => c.id === chapterId);
-  const current = ordered[idx];
-  const prevChapter = idx > 0 ? ordered[idx - 1] : undefined;
-  const nextChapter = idx >= 0 && idx < ordered.length - 1 ? ordered[idx + 1] : undefined;
+  const idx = chapters.findIndex((c) => c.id === pos.chapterId);
+  const current = chapters[idx];
+  const prevChapter = idx > 0 ? chapters[idx - 1] : undefined;
+  const nextChapter = idx >= 0 && idx < chapters.length - 1 ? chapters[idx + 1] : undefined;
+  const segment = segments.find((s) => s.chapter.id === pos.chapterId);
+  const total = segment?.pages.length ?? 0;
 
-  // Save progress a moment after the page changes; mark read on the last page.
-  useEffect(() => {
-    if (!pages || pages.length === 0) return;
-    const isLast = page >= pages.length - 1;
-    const t = setTimeout(() => saveProgress(chapterId, page, isLast).catch(() => {}), isLast ? 0 : 800);
-    return () => clearTimeout(t);
-  }, [page, pages, chapterId]);
-
-  const goChapter = useCallback(
-    (c: Chapter | undefined) => {
-      if (c) nav.replace({ name: "reader", mangaId, chapterId: c.id });
+  /** Jump to a chapter (replacing what's on screen). */
+  const goToChapter = useCallback(
+    async (c: Chapter | undefined, page: number | "last" = 0) => {
+      if (!c) return;
+      setAdvancing(false);
+      setLoadingNext(true);
+      try {
+        const pages = await loadPages(c.id);
+        const p = page === "last" ? pages.length - 1 : Math.min(page, pages.length - 1);
+        pendingScroll.current = { chapterId: c.id, page: p };
+        setSegments([{ chapter: c, pages }]);
+        setPos({ chapterId: c.id, page: p });
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setLoadingNext(false);
+      }
     },
-    [nav, mangaId],
+    [loadPages],
   );
 
-  // In strip mode, scroll to the saved page once the pages appear.
-  useEffect(() => {
-    if (mode !== "strip" || !pages) return;
-    const el = stripRef.current?.querySelector<HTMLElement>(`[data-page="${page}"]`);
-    el?.scrollIntoView({ block: "start" });
-    // Only when the pages first load or the mode changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages, mode]);
+  /* ---------- Progress, read state and streak ---------- */
 
-  // In strip mode, track which page is on screen.
+  const markRead = useCallback(
+    (c: Chapter, pageCount: number) => {
+      if (markedRead.current.has(c.id)) return;
+      markedRead.current.add(c.id);
+      saveProgress(c.id, Math.max(pageCount - 1, 0), true).catch(() => {});
+      if (!c.isRead) recordActivity(mangaId, { chapters: 1 });
+      setChapters((list) => list.map((x) => (x.id === c.id ? { ...x, isRead: true } : x)));
+    },
+    [mangaId],
+  );
+
   useEffect(() => {
-    if (mode !== "strip" || !pages || !stripRef.current) return;
+    if (!segment || !current) return;
+    lastInteraction.current = Date.now();
+    const key = `${pos.chapterId}:${pos.page}`;
+    if (!seenPages.current.has(key)) {
+      seenPages.current.add(key);
+      recordActivity(mangaId, { pages: 1 });
+    }
+    const isLast = pos.page >= total - 1;
+    if (isLast) {
+      markRead(current, total);
+      return;
+    }
+    const t = setTimeout(() => saveProgress(pos.chapterId, pos.page, false).catch(() => {}), 600);
+    return () => clearTimeout(t);
+  }, [pos, segment, current, total, mangaId, markRead]);
+
+  // Count reading minutes while you're actively reading.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (Date.now() - lastInteraction.current < 120_000 && !document.hidden) recordActivity(mangaId, { minutes: 1 });
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [mangaId]);
+
+  // Preload the next chapter when you're near the end.
+  useEffect(() => {
+    if (nextChapter && total && pos.page >= total - 3) loadPages(nextChapter.id).catch(() => {});
+  }, [pos.page, total, nextChapter, loadPages]);
+
+  /* ---------- Scroll modes: restoring position and tracking the visible page ---------- */
+
+  useLayoutEffect(() => {
+    const target = pendingScroll.current;
+    const root = scroller.current;
+    if (!target || !root || mode === "ltr" || mode === "rtl") return;
+    const el = root.querySelector<HTMLElement>(`[data-ch="${target.chapterId}"][data-page="${target.page}"]`);
+    if (el) {
+      root.scrollTo({ top: el.offsetTop, behavior: "instant" as ScrollBehavior });
+      pendingScroll.current = null;
+    }
+  }, [segments, mode]);
+
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || mode === "ltr" || mode === "rtl") return;
     const obs = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) setPage(Number((e.target as HTMLElement).dataset.page));
+          if (!e.isIntersecting) continue;
+          const el = e.target as HTMLElement;
+          if (pendingScroll.current) return; // still jumping to the saved page
+          setPos({ chapterId: Number(el.dataset.ch), page: Number(el.dataset.page) });
         }
       },
-      { root: stripRef.current, rootMargin: "-45% 0px -45% 0px" },
+      mode === "continuous" ? { root, rootMargin: "-45% 0px -45% 0px" } : { root, threshold: 0.55 },
     );
-    stripRef.current.querySelectorAll("[data-page]").forEach((el) => obs.observe(el));
+    root.querySelectorAll("[data-page]").forEach((el) => obs.observe(el));
     return () => obs.disconnect();
-  }, [mode, pages]);
+  }, [mode, segments]);
 
-  const next = useCallback(() => {
-    if (!pages) return;
-    if (page < pages.length - 1) setPage(page + 1);
-    else goChapter(nextChapter);
-  }, [page, pages, nextChapter, goChapter]);
-  const prev = useCallback(() => {
-    if (page > 0) setPage(page - 1);
-    else goChapter(prevChapter);
-  }, [page, prevChapter, goChapter]);
+  // Continuous: when a later chapter scrolls into view, the earlier one counts as read.
+  const prevPos = useRef(pos);
+  useEffect(() => {
+    const before = prevPos.current;
+    prevPos.current = pos;
+    if (mode !== "continuous" || before.chapterId === pos.chapterId) return;
+    const beforeIdx = chapters.findIndex((c) => c.id === before.chapterId);
+    if (beforeIdx >= 0 && beforeIdx < idx) {
+      const seg = segments.find((s) => s.chapter.id === before.chapterId);
+      markRead(chapters[beforeIdx], seg?.pages.length ?? 1);
+    }
+  }, [pos, mode, chapters, idx, segments, markRead]);
 
-  // Keyboard controls.
+  // Continuous: append the next chapter as you approach the end.
+  const endSentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = scroller.current;
+    const el = endSentinel.current;
+    if (mode !== "continuous" || !root || !el) return;
+    const obs = new IntersectionObserver(
+      async (entries) => {
+        if (!entries[0].isIntersecting || loadingNext) return;
+        const last = segments[segments.length - 1];
+        const lastIdx = chapters.findIndex((c) => c.id === last?.chapter.id);
+        const following = lastIdx >= 0 ? chapters[lastIdx + 1] : undefined;
+        if (!following) return;
+        setLoadingNext(true);
+        try {
+          const pages = await loadPages(following.id);
+          setSegments((s) => (s.some((x) => x.chapter.id === following.id) ? s : [...s, { chapter: following, pages }]));
+        } catch (e) {
+          setError((e as Error).message);
+        } finally {
+          setLoadingNext(false);
+        }
+      },
+      { root, rootMargin: "0px 0px 2500px 0px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [mode, segments, chapters, loadingNext, loadPages]);
+
+  // Vertical pages: pulling past the last page into the end panel moves on to the next chapter.
+  const endPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = scroller.current;
+    const el = endPanel.current;
+    if (mode !== "eclipse" || !root || !el || !nextChapter) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const visible = entries[0].intersectionRatio >= 0.85;
+        setAdvancing(visible);
+        if (timer) clearTimeout(timer);
+        if (visible) timer = setTimeout(() => goToChapter(nextChapter), AUTO_ADVANCE_MS);
+      },
+      { root, threshold: [0, 0.85, 1] },
+    );
+    obs.observe(el);
+    return () => {
+      obs.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, [mode, segments, nextChapter, goToChapter]);
+
+  /* ---------- Moving between pages ---------- */
+
+  const scrollToPage = useCallback((p: Pos, smooth = true) => {
+    const root = scroller.current;
+    const el = root?.querySelector<HTMLElement>(`[data-ch="${p.chapterId}"][data-page="${p.page}"]`);
+    if (root && el) root.scrollTo({ top: el.offsetTop, behavior: smooth ? "smooth" : ("instant" as ScrollBehavior) });
+  }, []);
+
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      lastInteraction.current = Date.now();
+      if (mode === "continuous") {
+        const root = scroller.current;
+        root?.scrollBy({ top: dir * root.clientHeight * 0.85, behavior: "smooth" });
+        return;
+      }
+      const target = pos.page + dir;
+      if (target >= total) {
+        if (mode === "eclipse" && endPanel.current) {
+          scroller.current?.scrollTo({ top: endPanel.current.offsetTop, behavior: "smooth" });
+        } else goToChapter(nextChapter);
+        return;
+      }
+      if (target < 0) {
+        goToChapter(prevChapter, "last");
+        return;
+      }
+      if (mode === "eclipse") scrollToPage({ chapterId: pos.chapterId, page: target });
+      else setPos({ chapterId: pos.chapterId, page: target });
+    },
+    [mode, pos, total, nextChapter, prevChapter, goToChapter, scrollToPage],
+  );
+
+  const jumpTo = (page: number) => {
+    const p = { chapterId: pos.chapterId, page };
+    if (mode === "ltr" || mode === "rtl") setPos(p);
+    else {
+      scrollToPage(p, false);
+      setPos(p);
+    }
+  };
+
+  // Keyboard: arrows, space and page keys; Esc to leave.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "SELECT") return;
       if (e.key === "Escape") return nav.back();
-      if (mode === "strip") return; // the browser scrolls the strip itself
-      const forwardKeys = mode === "rtl" ? ["ArrowLeft"] : ["ArrowRight"];
-      const backKeys = mode === "rtl" ? ["ArrowRight"] : ["ArrowLeft"];
-      if ([...forwardKeys, "ArrowDown", " ", "PageDown"].includes(e.key)) {
+      const forward = mode === "rtl" ? ["ArrowLeft"] : ["ArrowRight"];
+      const backward = mode === "rtl" ? ["ArrowRight"] : ["ArrowLeft"];
+      if ([...forward, "ArrowDown", " ", "PageDown"].includes(e.key)) {
+        if (mode === "continuous" && e.key === "ArrowDown") return; // let arrows scroll smoothly
         e.preventDefault();
-        next();
-      } else if ([...backKeys, "ArrowUp", "PageUp"].includes(e.key)) {
+        step(1);
+      } else if ([...backward, "ArrowUp", "PageUp"].includes(e.key)) {
+        if (mode === "continuous" && e.key === "ArrowUp") return;
         e.preventDefault();
-        prev();
+        step(-1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, next, prev, nav]);
+  }, [mode, step, nav]);
 
-  // Clicking the left/right third of the page turns it; the middle toggles the menus.
+  // Menus appear when you move the mouse and fade away while you read.
+  const poke = () => {
+    lastInteraction.current = Date.now();
+    setShowUi(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setShowUi(false), 2500);
+  };
+  useEffect(() => {
+    poke();
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, []);
+
+  const changeMode = (m: ReaderMode) => {
+    pendingScroll.current = pos;
+    setSegments((s) => s.filter((x) => x.chapter.id === pos.chapterId));
+    setMode(m);
+  };
+
   const onPagedClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
     if (x > 0.33 && x < 0.67) return setShowUi((s) => !s);
-    const leftSide = x <= 0.33;
-    if (mode === "rtl" ? leftSide : !leftSide) next();
-    else prev();
+    const left = x <= 0.33;
+    step(mode === "rtl" ? (left ? 1 : -1) : left ? -1 : 1);
   };
 
-  const total = pages?.length ?? 0;
+  const pageImg = (p: string, i: number, ch: number, className: string) => (
+    <img key={p} data-ch={ch} data-page={i} src={serverAsset(p)} alt={`Page ${i + 1}`} className={className} draggable={false} />
+  );
+
+  const chapterOptions = useMemo(() => [...chapters].reverse(), [chapters]);
 
   return (
-    <div className={`reader fit-${fit}`}>
-      {showUi && (
-        <div className="reader-top">
-          <button className="btn ghost" onClick={nav.back}>
-            ‹ Back
-          </button>
-          <div className="grow reader-title">
-            <div>{title}</div>
-            <div className="muted small">{current?.name}</div>
-          </div>
-          <select className="input" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-            {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABEL[m]}
+    <div className={`reader mode-${mode} ${showUi ? "ui-on" : "ui-off"}`} onMouseMove={poke}>
+      <div className="reader-top glass-dark">
+        <button className="icon-btn" onClick={nav.back} title="Back (Esc)">
+          <Icon name="back" />
+        </button>
+        <div className="reader-title">
+          <div className="title-line">{title}</div>
+          <select
+            className="chapter-select"
+            value={pos.chapterId}
+            onChange={(e) => goToChapter(chapters.find((c) => c.id === Number(e.target.value)))}
+          >
+            {chapterOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
           </select>
-          {mode !== "strip" && (
-            <select className="input" value={fit} onChange={(e) => setFit(e.target.value as Fit)}>
-              <option value="height">Fit height</option>
-              <option value="width">Fit width</option>
-            </select>
-          )}
         </div>
-      )}
+        <span className="grow" />
+        <select className="input" value={mode} onChange={(e) => changeMode(e.target.value as ReaderMode)}>
+          {READER_MODES.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {error && (
-        <div className="center col">
+        <div className="reader-center">
           <div className="error-box">{error}</div>
           <button className="btn" onClick={nav.back}>
             Go back
           </button>
         </div>
       )}
-      {!pages && !error && (
-        <div className="center grow">
+      {!segment && !error && (
+        <div className="reader-center">
           <div className="spinner" />
         </div>
       )}
 
-      {pages && mode === "strip" && (
-        <div className="strip" ref={stripRef} onDoubleClick={() => setShowUi((s) => !s)}>
-          {pages.map((p, i) => (
-            <img key={p} data-page={i} src={serverAsset(p)} alt={`Page ${i + 1}`} loading="lazy" className="strip-page" />
+      {segment && mode === "continuous" && (
+        <div className="strip" ref={scroller} onClick={() => setShowUi((s) => !s)}>
+          {segments.map((s, si) => (
+            <section key={s.chapter.id} className="strip-chapter">
+              {si > 0 && (
+                <div className="chapter-divider">
+                  <span>{s.chapter.name}</span>
+                </div>
+              )}
+              {s.pages.map((p, i) => pageImg(p, i, s.chapter.id, "strip-page"))}
+            </section>
           ))}
-          <div className="chapter-end">
-            <p>End of {current?.name}</p>
+          <div ref={endSentinel} className="strip-end">
+            {loadingNext ? (
+              <div className="spinner" />
+            ) : chapters.findIndex((c) => c.id === segments[segments.length - 1]?.chapter.id) === chapters.length - 1 ? (
+              <p className="muted">You're all caught up.</p>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {segment && mode === "eclipse" && (
+        <div className="snap" ref={scroller}>
+          {segment.pages.map((p, i) => (
+            <div key={p} className="snap-page" data-ch={segment.chapter.id} data-page={i}>
+              <img src={serverAsset(p)} alt={`Page ${i + 1}`} draggable={false} loading={Math.abs(i - pos.page) < 4 ? "eager" : "lazy"} />
+            </div>
+          ))}
+          <div ref={endPanel} className="snap-end">
             {nextChapter ? (
-              <button className="btn primary big" onClick={() => goChapter(nextChapter)}>
-                Next: {nextChapter.name}
-              </button>
+              <div className={`next-card glass-dark ${advancing ? "advancing" : ""}`}>
+                <div className="muted small">Finished {current?.name}</div>
+                <div className="next-name">Up next · {nextChapter.name}</div>
+                <div className="next-bar">
+                  <div className="next-bar-fill" style={{ transitionDuration: `${AUTO_ADVANCE_MS}ms` }} />
+                </div>
+                <div className="muted small">Keep scrolling to continue</div>
+              </div>
             ) : (
-              <p className="muted">This is the latest chapter.</p>
+              <div className="next-card glass-dark">
+                <div className="next-name">You're all caught up</div>
+                <div className="muted small">This is the latest chapter.</div>
+              </div>
             )}
           </div>
         </div>
       )}
 
-      {pages && mode !== "strip" && total > 0 && (
+      {segment && (mode === "ltr" || mode === "rtl") && total > 0 && (
         <div className="paged" onClick={onPagedClick}>
-          <img src={serverAsset(pages[page])} alt={`Page ${page + 1}`} className="paged-page" />
-          {/* Preload the next two pages so turning feels instant. */}
-          {[1, 2].map(
-            (d) => pages[page + d] && <link key={d} rel="prefetch" href={serverAsset(pages[page + d])} />,
-          )}
+          {pageImg(segment.pages[pos.page], pos.page, segment.chapter.id, "paged-page")}
+          {[1, 2].map((d) => segment.pages[pos.page + d] && <link key={d} rel="prefetch" href={serverAsset(segment.pages[pos.page + d])} />)}
         </div>
       )}
 
-      {showUi && pages && (
-        <div className="reader-bottom">
-          <button className="btn ghost" disabled={!prevChapter} onClick={() => goChapter(prevChapter)}>
-            ‹ Prev chapter
+      {segment && (
+        <div className="reader-bottom glass-dark">
+          <button className="icon-btn" disabled={!prevChapter} onClick={() => goToChapter(prevChapter)} title="Previous chapter">
+            <Icon name="skipBack" />
           </button>
-          <span className="grow center-text">
-            Page {Math.min(page + 1, total)} / {total}
+          <span className="page-count">
+            {Math.min(pos.page + 1, total)}
+            <span className="muted"> / {total}</span>
           </span>
-          {mode !== "strip" && total > 1 && (
+          {total > 1 && (
             <input
               type="range"
               className="page-slider"
               min={0}
               max={total - 1}
-              value={page}
+              value={pos.page}
               style={mode === "rtl" ? { direction: "rtl" } : undefined}
-              onChange={(e) => setPage(Number(e.target.value))}
+              onChange={(e) => jumpTo(Number(e.target.value))}
             />
           )}
-          <button className="btn ghost" disabled={!nextChapter} onClick={() => goChapter(nextChapter)}>
-            Next chapter ›
+          <button className="icon-btn" onClick={() => step(-1)} title="Previous page">
+            <Icon name="up" />
+          </button>
+          <button className="icon-btn" onClick={() => step(1)} title="Next page">
+            <Icon name="down" />
+          </button>
+          <button className="icon-btn" disabled={!nextChapter} onClick={() => goToChapter(nextChapter)} title="Next chapter">
+            <Icon name="skipForward" />
           </button>
         </div>
       )}

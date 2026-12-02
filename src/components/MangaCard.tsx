@@ -1,17 +1,23 @@
-import { useState } from "react";
-import { serverAsset, type Manga } from "../api";
+import type { Manga } from "../api";
+import Cover from "./Cover";
 
-export default function MangaCard({ manga, onClick }: { manga: Manga; onClick: () => void }) {
-  const [broken, setBroken] = useState(false);
-  const src = serverAsset(manga.thumbnailUrl);
+export default function MangaCard({
+  manga,
+  onClick,
+  badge,
+  showLibrary = true,
+}: {
+  manga: Manga;
+  onClick: () => void;
+  badge?: string | number;
+  showLibrary?: boolean;
+}) {
   return (
     <button className="manga-card" onClick={onClick} title={manga.title}>
-      <div className="cover">
-        {src && !broken ? (
-          <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
-        ) : (
-          <div className="cover-placeholder">{manga.title.slice(0, 1)}</div>
-        )}
+      <div className="cover-wrap">
+        <Cover src={manga.thumbnailUrl} title={manga.title} />
+        {badge ? <span className="badge-count">{badge}</span> : null}
+        {showLibrary && manga.inLibrary && !badge ? <span className="in-lib">In library</span> : null}
       </div>
       <div className="manga-title">{manga.title}</div>
     </button>
