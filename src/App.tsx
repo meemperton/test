@@ -58,20 +58,10 @@ export default function App() {
   const settings = useSettings();
   const updateCount = useUpdateCount();
 
-  // Sidebar: full, or collapsed to a slim icon rail that expands over the page when you click
-  // its button. Narrow windows (e.g. a third of the screen) always use the rail.
+  // Sidebar: full, or a slim icon rail. It never covers the page: the full sidebar always takes
+  // its own space, so narrow windows (e.g. a third of the screen) only get the rail.
   const narrow = useNarrow();
   const collapsed = settings.sidebarAutoHide || narrow;
-  const [expanded, setExpanded] = useState(false);
-  const showLabels = !collapsed || expanded;
-
-  // Esc closes the expanded sidebar.
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
 
   useEffect(() => {
     applyTheme(themeById(settings.theme));
@@ -113,12 +103,8 @@ export default function App() {
         setStack([{ name: "search" }]);
       } else if (key === "s") {
         e.preventDefault();
-        // In narrow windows the rail is always used, so Ctrl+S just opens/closes the full sidebar.
-        if (window.matchMedia(NARROW_QUERY).matches) setExpanded((x) => !x);
-        else {
-          updateSettings({ sidebarAutoHide: !getSettings().sidebarAutoHide });
-          setExpanded(false);
-        }
+        // Narrow windows have no room for the full sidebar, so Ctrl+S only applies when wide.
+        if (!window.matchMedia(NARROW_QUERY).matches) updateSettings({ sidebarAutoHide: !getSettings().sidebarAutoHide });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -159,34 +145,37 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user" transition={spring}>
       <Backdrop />
-      <div className={`shell ${collapsed ? "has-rail" : ""}`}>
-        {collapsed && expanded && <div className="scrim" onClick={() => setExpanded(false)} aria-hidden="true" />}
+      <div className="shell">
         <motion.nav
-          className={`sidebar ${collapsed ? "rail" : ""} ${showLabels ? "labels" : ""} ${collapsed && expanded ? "expanded" : ""}`}
+          className={`sidebar ${collapsed ? "" : "labels"}`}
           aria-label="Main"
           initial={false}
-          animate={{ width: showLabels ? 216 : 60 }}
+          animate={{ width: collapsed ? 60 : 216 }}
           transition={{ type: "spring", stiffness: 420, damping: 40 }}
         >
           <div className="brand">
-            {showLabels ? (
+            {!collapsed ? (
               <>
                 <img src="/icon.png" alt="" />
                 <span>Shiori</span>
                 <button
                   className="icon-btn pin-btn"
-                  onClick={() => {
-                    if (collapsed) setExpanded(false);
-                    else updateSettings({ sidebarAutoHide: true });
-                  }}
-                  title="Collapse sidebar (Ctrl+S)"
-                  aria-label="Collapse sidebar"
+                  onClick={() => updateSettings({ sidebarAutoHide: true })}
+                  title="Compact sidebar (Ctrl+S)"
+                  aria-label="Compact sidebar"
                 >
                   <Icon name="sidebar" size={16} />
                 </button>
               </>
+            ) : narrow ? (
+              <img src="/icon.png" alt="Shiori" className="rail-logo" />
             ) : (
-              <button className="icon-btn rail-expand" onClick={() => setExpanded(true)} title="Expand sidebar (Ctrl+S)" aria-label="Expand sidebar">
+              <button
+                className="icon-btn rail-expand"
+                onClick={() => updateSettings({ sidebarAutoHide: false })}
+                title="Full sidebar (Ctrl+S)"
+                aria-label="Full sidebar"
+              >
                 <Icon name="sidebar" size={18} />
               </button>
             )}
@@ -196,13 +185,10 @@ export default function App() {
               <button
                 key={t.id}
                 className={`tab ${tab === t.id ? "active" : ""}`}
-                onClick={() => {
-                  nav.tab(t.id);
-                  setExpanded(false);
-                }}
+                onClick={() => nav.tab(t.id)}
                 aria-current={tab === t.id ? "page" : undefined}
                 aria-label={t.label}
-                title={showLabels ? undefined : t.label}
+                title={collapsed ? t.label : undefined}
               >
                 {tab === t.id && <motion.span layoutId="tab-highlight" className="tab-highlight" />}
                 <Icon name={t.icon} />

@@ -187,7 +187,7 @@ function GeneralSection() {
       />
       <Toggle
         label="Compact sidebar"
-        desc="Shrink the sidebar to icons; click its top button (or Ctrl+S) to open it fully."
+        desc="Shrink the sidebar to icons. Ctrl+S switches. Narrow windows always use icons."
         value={settings.sidebarAutoHide}
         onChange={(v) => set({ sidebarAutoHide: v })}
       />
