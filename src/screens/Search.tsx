@@ -9,13 +9,24 @@ import {
   type Source,
 } from "../api";
 import type { Nav } from "../App";
-import { updateSettings, useSettings } from "../settings";
+import { getSettings, updateSettings, useSettings } from "../settings";
 import Icon from "../components/Icon";
 import MangaCard from "../components/MangaCard";
 import { GridSkeleton } from "../components/Skeleton";
 import FilterPanel, { countActive, toFilterChanges, type FilterValues } from "../components/FilterPanel";
 
 type Mode = "POPULAR" | "LATEST" | "SEARCH";
+
+/** Recent results, so going back to a search is instant instead of asking the source again. */
+interface CachedResults {
+  results: Manga[];
+  page: number;
+  hasNext: boolean;
+  fellBack: string | null;
+  at: number;
+}
+const resultCache = new Map<string, CachedResults>();
+const CACHE_MS = 10 * 60 * 1000;
 
 export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?: string }) {
   const settings = useSettings();
@@ -42,7 +53,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
   useEffect(() => {
     inputRef.current?.focus();
     listSources()
-      .then(setSources)
+      .then((list) => setSources(getSettings().showNsfw ? list : list.filter((src) => !src.isNsfw)))
       .catch((e: Error) => setError(e.message));
   }, []);
 
@@ -74,6 +85,17 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
     async (nextPage: number, reset: boolean) => {
       if (!sourceId) return;
       const id = ++reqId.current;
+      const cacheKey = `${sourceId}|${active.mode}|${active.query}|${JSON.stringify(active.filters)}`;
+      const cached = resultCache.get(cacheKey);
+      if (reset && cached && Date.now() - cached.at < CACHE_MS) {
+        setResults(cached.results);
+        setPage(cached.page);
+        setHasNext(cached.hasNext);
+        setFellBack(cached.fellBack);
+        setError(null);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       setError(null);
       if (reset) setFellBack(null);
@@ -85,6 +107,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
             : browseSource(sid, active.mode, nextPage);
 
         let res: { mangas: Manga[]; hasNextPage: boolean };
+        let usedBackup: string | null = null;
         try {
           res = await fetchFrom(sourceId);
           if (res.mangas.length === 0 && reset && active.mode === "SEARCH" && backupSource) throw new Error("empty");
@@ -92,13 +115,22 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
           // Main source failed or found nothing: try the backup source.
           if (!reset || active.mode !== "SEARCH" || !backupSource) throw e;
           res = await fetchFrom(backupSource.id);
+          usedBackup = backupSource.name;
           if (id === reqId.current) setFellBack(backupSource.name);
         }
         if (id !== reqId.current) return;
         setResults((old) => {
           const merged = reset ? res.mangas : [...old, ...res.mangas];
           const seen = new Set<number>();
-          return merged.filter((m) => !seen.has(m.id) && seen.add(m.id));
+          const list = merged.filter((m) => !seen.has(m.id) && seen.add(m.id));
+          resultCache.set(cacheKey, {
+            results: list,
+            page: nextPage,
+            hasNext: res.hasNextPage,
+            fellBack: reset ? usedBackup : (resultCache.get(cacheKey)?.fellBack ?? null),
+            at: Date.now(),
+          });
+          return list;
         });
         setPage(nextPage);
         setHasNext(res.hasNextPage);

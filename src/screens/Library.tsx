@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { getCategories, getLibrary, type Category, type LibraryManga } from "../api";
+import {
+  getCategories,
+  getLibrary,
+  getLibraryUpdateProgress,
+  startLibraryUpdate,
+  type Category,
+  type LibraryManga,
+  type LibraryUpdateProgress,
+} from "../api";
 import type { Nav } from "../App";
 import MangaCard from "../components/MangaCard";
 import Icon from "../components/Icon";
@@ -14,15 +22,44 @@ export default function Library({ nav }: { nav: Nav }) {
   const [sort, setSort] = useState<Sort>("recent");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [update, setUpdate] = useState<LibraryUpdateProgress | null>(null);
 
-  useEffect(() => {
+  const load = () =>
     Promise.all([getLibrary(), getCategories()])
       .then(([lib, cats]) => {
         setItems(lib);
         setCategories(cats);
       })
       .catch((e: Error) => setError(e.message));
+  useEffect(() => {
+    load();
+    // Pick up an update that's already running (e.g. started before you switched tabs).
+    getLibraryUpdateProgress()
+      .then((p) => p.running && setUpdate(p))
+      .catch(() => {});
   }, []);
+
+  // While checking for new chapters, poll progress and refresh unread counts at the end.
+  useEffect(() => {
+    if (!update?.running) return;
+    const t = setInterval(async () => {
+      const p = await getLibraryUpdateProgress().catch(() => null);
+      if (!p) return;
+      setUpdate(p);
+      if (!p.running) load();
+    }, 1500);
+    return () => clearInterval(t);
+  }, [update?.running]);
+
+  const checkForChapters = async () => {
+    setError(null);
+    try {
+      await startLibraryUpdate();
+      setUpdate({ running: true, total: 0, finished: 0 });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -45,6 +82,11 @@ export default function Library({ nav }: { nav: Nav }) {
           <Icon name="search" size={15} />
           <input placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
+        <button className="icon-btn" onClick={checkForChapters} disabled={!!update?.running} title="Check for new chapters" aria-label="Check for new chapters">
+          <span className={update?.running ? "spin" : ""}>
+            <Icon name="refresh" size={17} />
+          </span>
+        </button>
         <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           <option value="recent">Recently read</option>
           <option value="title">Title</option>
@@ -65,6 +107,14 @@ export default function Library({ nav }: { nav: Nav }) {
         </div>
       )}
 
+      {update?.running && (
+        <div className="update-bar">
+          <span>Checking for new chapters{update.total ? ` · ${update.finished} of ${update.total}` : "…"}</span>
+          <div className="update-track">
+            <div className="update-fill" style={{ width: `${update.total ? (update.finished / update.total) * 100 : 5}%` }} />
+          </div>
+        </div>
+      )}
       {error && <div className="error-box">{error}</div>}
       {items === null && !error && <GridSkeleton count={12} />}
       {items?.length === 0 && (

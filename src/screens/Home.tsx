@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getHistory, getLibrary, getMangaAndChapters, serverAsset, type HistoryItem } from "../api";
-import { continueTarget } from "./MangaView";
+import { continueTarget } from "../chapters";
 import { computeStats, loadActivity, onActivityChange, today, type ActivityEntry } from "../activity";
 import { forYou, topGenres, trending, type Rec } from "../anilist";
 import type { Nav } from "../App";

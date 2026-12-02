@@ -34,6 +34,8 @@ export interface Manga {
   thumbnailUrl: string | null;
   inLibrary?: boolean;
   unreadCount?: number;
+  /** Seconds since chapters were last fetched from the source (null if never). */
+  chaptersAge?: string | null;
   author?: string | null;
   artist?: string | null;
   description?: string | null;
@@ -191,7 +193,7 @@ export async function browseSource(
 
 /* ---------- Manga and chapters ---------- */
 
-const MANGA_FIELDS = "id title thumbnailUrl author artist description genre status sourceId realUrl inLibrary";
+const MANGA_FIELDS = "id title thumbnailUrl author artist description genre status sourceId realUrl inLibrary chaptersAge";
 const CHAPTER_FIELDS = "id name chapterNumber scanlator uploadDate sourceOrder isRead lastPageRead pageCount lastReadAt";
 
 /** Gets fresh details and chapters from the source. */
@@ -456,5 +458,69 @@ export async function markChapterUnread(chapterId: number): Promise<void> {
   await gql(
     `mutation($id: Int!) { updateChapter(input: { id: $id, patch: { isRead: false, lastPageRead: 0 } }) { chapter { id } } }`,
     { id: chapterId },
+  );
+}
+
+/* ---------- Updates ---------- */
+
+/** Updates every extension that has a newer version. Returns how many were updated. */
+export async function updateAllExtensions(): Promise<number> {
+  const exts = await fetchExtensions();
+  const ids = exts.filter((e) => e.isInstalled && e.hasUpdate).map((e) => e.pkgName);
+  if (!ids.length) return 0;
+  await gql(
+    `mutation($ids: [String!]!) { updateExtensions(input: { ids: $ids, patch: { update: true } }) { extensions { pkgName } } }`,
+    { ids },
+  );
+  return ids.length;
+}
+
+export interface LibraryUpdateProgress {
+  running: boolean;
+  total: number;
+  finished: number;
+}
+
+/** Starts checking every library series for new chapters. */
+export async function startLibraryUpdate(): Promise<void> {
+  await gql(`mutation { updateLibrary(input: { categories: null }) { updateStatus { jobsInfo { isRunning } } } }`);
+}
+
+export async function getLibraryUpdateProgress(): Promise<LibraryUpdateProgress> {
+  const d = await gql<{ libraryUpdateStatus: { jobsInfo: { isRunning: boolean; totalJobs: number; finishedJobs: number } } }>(
+    `query { libraryUpdateStatus { jobsInfo { isRunning totalJobs finishedJobs } } }`,
+  );
+  const j = d.libraryUpdateStatus.jobsInfo;
+  return { running: j.isRunning, total: j.totalJobs, finished: j.finishedJobs };
+}
+
+/* ---------- Storage ---------- */
+
+export interface StorageInfo {
+  cacheBytes: number;
+  dataBytes: number;
+  engineRamBytes: number;
+  memoryLimitMb: number;
+  memoryChoices: number[];
+  dataDir: string;
+}
+
+/** Disk and memory use, from the desktop shell (null when running in a browser). */
+export async function getStorageInfo(): Promise<StorageInfo | null> {
+  try {
+    return await invoke<StorageInfo>("storage_info");
+  } catch {
+    return null;
+  }
+}
+
+export async function setMemoryLimit(mb: number): Promise<void> {
+  await invoke("set_memory_limit", { mb });
+}
+
+/** Deletes cached pages and covers (they're downloaded again when needed). */
+export async function clearImageCache(): Promise<void> {
+  await gql(
+    `mutation { clearCachedImages(input: { cachedPages: true, cachedThumbnails: true }) { cachedPages cachedThumbnails } }`,
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
 import { initServerUrl, waitForServer } from "./api";
-import { loadSettings, useSettings } from "./settings";
+import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
+import { checkUpdates, useUpdateCount } from "./updates";
 import { applyTheme, themeById } from "./theme";
 import Backdrop from "./components/Backdrop";
 import { loadActivity } from "./activity";
@@ -55,6 +56,7 @@ export default function App() {
   const [stack, setStack] = useState<Route[]>([{ name: "home" }]);
   const route = stack[stack.length - 1];
   const settings = useSettings();
+  const updateCount = useUpdateCount();
 
   useEffect(() => {
     applyTheme(themeById(settings.theme));
@@ -70,7 +72,11 @@ export default function App() {
     initServerUrl()
       .then(() => waitForServer(180_000, (secs) => setBoot({ state: "starting", secs })))
       .then(() => Promise.all([loadSettings(), loadActivity()]))
-      .then(() => setBoot({ state: "ready" }))
+      .then(() => {
+        setBoot({ state: "ready" });
+        // Look for source updates in the background, like Eclipse does on launch.
+        if (getSettings().checkUpdatesOnLaunch) checkUpdates();
+      })
       .catch((e: Error) => setBoot({ state: "failed", message: e.message }));
   };
   useEffect(start, []);
@@ -146,9 +152,24 @@ export default function App() {
                 <Icon name={t.icon} />
                 <span>{t.label}</span>
                 {t.id === "search" && <kbd>Ctrl K</kbd>}
+                {t.id === "settings" && updateCount > 0 && (
+                  <span className="tab-badge" title={`${updateCount} source updates`}>
+                    {updateCount}
+                  </span>
+                )}
               </button>
             ))}
           </LayoutGroup>
+          <span className="grow" />
+          <button
+            className={`incognito-toggle ${settings.incognito ? "on" : ""}`}
+            onClick={() => updateSettings({ incognito: !settings.incognito })}
+            aria-pressed={settings.incognito}
+            title="Incognito: read without saving history, progress or streak"
+          >
+            <Icon name="incognito" size={17} />
+            <span>{settings.incognito ? "Incognito on" : "Incognito"}</span>
+          </button>
         </nav>
         <main className="panel">
           <AnimatePresence mode="popLayout" initial={false}>

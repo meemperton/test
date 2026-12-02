@@ -38,9 +38,26 @@ Pick a mode at the top of the reader (or set the default in Settings):
 Arrow keys, Space and Page Up/Down move through pages, and Esc leaves the reader. Menus fade while you read
 and come back when you move the mouse.
 
+### More
+
+- **Incognito**: the button at the bottom of the sidebar. While it's on, nothing you read is saved to history,
+  progress or your streak.
+- **Updates**: Shiori checks your sources for updates when it starts and shows a badge on Settings
+  (Settings → Sources → Update all). The refresh button on Library checks your series for new chapters.
+- **Storage & memory**: Settings → Storage shows the cache size (with a Clear button) and lets you cap the
+  manga engine's memory (default 768 MB; the whole app uses roughly that plus ~300 MB).
+- **Reader options**: Settings → Reader has a separate mode for webtoons, two-page spreads, background colour,
+  double-click and Ctrl+scroll zoom, click-to-turn, keep screen on, extra dim, chapter sort, and skipping
+  duplicate or already-read chapters.
+
 ## How it works
 
-- The app window is built with [Tauri](https://tauri.app) (Rust) and React.
+Shiori has three parts:
+
+- **The window** is [Tauri](https://tauri.app), written in **Rust**. It's small and fast, starts the engine,
+  and stops it when you close the app.
+- **The interface** is **React + TypeScript** (`src/`), with [Motion](https://motion.dev) for animation.
+- **The manga engine** is Suwayomi-Server, written in **Kotlin** (runs on Java).
 - Extensions are Android plug-ins, so they can't run directly on Windows. The app bundles
   [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (MPL-2.0), which runs them on a PC,
   along with its own Java runtime. It starts in the background when the app opens and stops when it closes.

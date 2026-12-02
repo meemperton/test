@@ -1,32 +1,39 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { THEMES } from "../theme";
-import { createBackup, getRestoreStatus, listSources, restoreBackup, type Source } from "../api";
-import { updateSettings, useSettings, type ReaderMode } from "../settings";
+import {
+  clearImageCache,
+  createBackup,
+  getRestoreStatus,
+  getStorageInfo,
+  listSources,
+  restoreBackup,
+  setMemoryLimit,
+  updateAllExtensions,
+  type Source,
+  type StorageInfo,
+} from "../api";
+import { READER_MODES, updateSettings, useSettings, type ReaderMode, type Settings as AppSettings } from "../settings";
 import { previewEclipseBackup, runEclipseImport, type ImportProgress, type ImportResult } from "../backup/importEclipse";
 import type { ImportPlan } from "../backup/eclipse";
 import Extensions from "./Extensions";
+import { checkUpdates, useUpdateCount } from "../updates";
 import Icon from "../components/Icon";
 
-type Section = "appearance" | "sources" | "reader" | "backup" | "about";
+type Section = "general" | "sources" | "reader" | "storage" | "backup" | "about";
 
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
-  { id: "appearance", label: "Appearance", icon: "sparkle" },
-  { id: "sources", label: "Sources", icon: "puzzle" },
+  { id: "general", label: "General", icon: "sparkle" },
   { id: "reader", label: "Reader", icon: "list" },
+  { id: "sources", label: "Sources", icon: "puzzle" },
+  { id: "storage", label: "Storage", icon: "library" },
   { id: "backup", label: "Backup & restore", icon: "download" },
   { id: "about", label: "About", icon: "heart" },
 ];
 
-export const READER_MODES: { id: ReaderMode; name: string; desc: string }[] = [
-  { id: "continuous", name: "Continuous scroll", desc: "One endless strip. The next chapter joins on as you reach the end." },
-  { id: "eclipse", name: "Vertical pages", desc: "One page at a time, sliding up like Eclipse. Keep scrolling at the end for the next chapter." },
-  { id: "ltr", name: "Pages, left to right", desc: "Classic book-style page turning." },
-  { id: "rtl", name: "Pages, right to left", desc: "For Japanese manga read right to left." },
-];
 
 export default function Settings() {
-  const [section, setSection] = useState<Section>("appearance");
+  const [section, setSection] = useState<Section>("general");
   return (
     <div className="page settings">
       <header className="page-header">
@@ -48,7 +55,8 @@ export default function Settings() {
           ))}
         </nav>
         <div className="settings-body">
-          {section === "appearance" && <AppearanceSection />}
+          {section === "general" && <GeneralSection />}
+          {section === "storage" && <StorageSection />}
           {section === "sources" && <SourcesSection />}
           {section === "reader" && <ReaderSection />}
           {section === "backup" && <BackupSection />}
@@ -59,9 +67,56 @@ export default function Settings() {
   );
 }
 
-function AppearanceSection() {
+/** A labelled on/off switch row. */
+function Toggle({ label, desc, value, onChange }: { label: string; desc?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="setting-row toggle-row">
+      <div>
+        <div>{label}</div>
+        {desc && <div className="muted small">{desc}</div>}
+      </div>
+      <input type="checkbox" role="switch" className="switch" checked={value} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+/** A labelled dropdown row. */
+function Choice<T extends string>({
+  label,
+  desc,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  desc?: string;
+  value: T;
+  options: { id: T; name: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="setting-row">
+      <div>
+        <div>{label}</div>
+        {desc && <div className="muted small">{desc}</div>}
+      </div>
+      <select className="input" value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const set = (patch: Partial<AppSettings>) => updateSettings(patch);
+
+function GeneralSection() {
   const settings = useSettings();
   return (
+    <>
     <section className="card">
       <h3>Theme</h3>
       <div className="theme-grid" role="radiogroup" aria-label="Theme">
@@ -91,6 +146,23 @@ function AppearanceSection() {
         ))}
       </div>
     </section>
+    <section className="card">
+      <h3>Privacy & updates</h3>
+      <Toggle
+        label="Incognito mode"
+        desc="Read without saving history, progress or your streak. Also in the sidebar."
+        value={settings.incognito}
+        onChange={(v) => set({ incognito: v })}
+      />
+      <Toggle
+        label="Check for source updates on launch"
+        desc="Shows a badge on Settings when extensions have updates."
+        value={settings.checkUpdatesOnLaunch}
+        onChange={(v) => set({ checkUpdatesOnLaunch: v })}
+      />
+      <Toggle label="Show 18+ sources" value={settings.showNsfw} onChange={(v) => set({ showNsfw: v })} />
+    </section>
+    </>
   );
 }
 
@@ -132,6 +204,7 @@ function SourcesSection() {
         </div>
         {sources.length === 0 && <p className="muted small">Install a source below first.</p>}
       </section>
+      <UpdatesCard />
       <section className="card">
         <h3>Extensions</h3>
         <Extensions />
@@ -140,27 +213,270 @@ function SourcesSection() {
   );
 }
 
+const MODE_OPTIONS = READER_MODES.map((m) => ({ id: m.id, name: m.name }));
+
+function UpdatesCard() {
+  const updates = useUpdateCount();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <section className="card">
+      <div className="row between">
+        <div>
+          <h3>Updates</h3>
+          <div className="muted small">
+            {done ?? (updates > 0 ? `${updates} source update${updates === 1 ? "" : "s"} available.` : "All your sources are up to date.")}
+          </div>
+        </div>
+        <button
+          className={`btn ${updates > 0 ? "primary" : ""}`}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const n = updates > 0 ? await updateAllExtensions() : 0;
+              const left = await checkUpdates();
+              setDone(n ? `Updated ${n} source${n === 1 ? "" : "s"}.` : left ? null : "All your sources are up to date.");
+            } catch (e) {
+              setDone((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <Icon name="refresh" size={15} /> {busy ? "Working…" : updates > 0 ? "Update all" : "Check now"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function ReaderSection() {
   const settings = useSettings();
   return (
-    <section className="card">
-      <h3>Default reading mode</h3>
-      <p className="muted small">You can also switch modes from inside the reader.</p>
-      <div className="mode-list">
-        {READER_MODES.map((m) => (
+    <>
+      <section className="card">
+        <h3>Reading mode</h3>
+        <div className="mode-list">
+          {READER_MODES.map((m) => (
+            <button
+              key={m.id}
+              className={`mode-option ${settings.readerMode === m.id ? "active" : ""}`}
+              onClick={() => set({ readerMode: m.id })}
+            >
+              <div className="mode-name">
+                {settings.readerMode === m.id && <Icon name="check" size={16} />} {m.name}
+              </div>
+              <div className="muted small">{m.desc}</div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <h3>Display</h3>
+        <Toggle
+          label="Separate mode for webtoons"
+          desc="Titles tagged Manhwa, Webtoon or Long Strip open in their own mode."
+          value={settings.webtoonSeparate}
+          onChange={(v) => set({ webtoonSeparate: v })}
+        />
+        {settings.webtoonSeparate && (
+          <Choice<ReaderMode>
+            label="Mode for webtoons"
+            value={settings.webtoonMode}
+            options={MODE_OPTIONS}
+            onChange={(v) => set({ webtoonMode: v })}
+          />
+        )}
+        <Choice
+          label="Page layout"
+          desc="For the left/right page modes."
+          value={settings.pageLayout}
+          options={[
+            { id: "single", name: "Single pages" },
+            { id: "double", name: "Two pages side by side" },
+          ]}
+          onChange={(v) => set({ pageLayout: v })}
+        />
+        <Choice
+          label="Background"
+          value={settings.readerBackground}
+          options={[
+            { id: "black", name: "Black" },
+            { id: "gray", name: "Gray" },
+            { id: "white", name: "White" },
+          ]}
+          onChange={(v) => set({ readerBackground: v })}
+        />
+        <div className="setting-row">
+          <div>
+            <div>Double-click zoom</div>
+            <div className="muted small">Ctrl + scroll and the + / − keys zoom too.</div>
+          </div>
+          <div className="row">
+            <input
+              type="range"
+              min={1.5}
+              max={4}
+              step={0.1}
+              value={settings.zoomLevel}
+              aria-label="Double-click zoom"
+              onChange={(e) => set({ zoomLevel: Number(e.target.value) })}
+            />
+            <span className="value-pill">{settings.zoomLevel.toFixed(1)}×</span>
+          </div>
+        </div>
+        <Toggle
+          label="Click to turn pages"
+          desc="Click the left or right of the page to turn it; the middle shows the menus."
+          value={settings.clickZones}
+          onChange={(v) => set({ clickZones: v })}
+        />
+        <Toggle
+          label="Keep screen on"
+          desc="Stop the PC going to sleep while you read."
+          value={settings.keepAwake}
+          onChange={(v) => set({ keepAwake: v })}
+        />
+        <Toggle
+          label="Extra dim"
+          desc="Adds a slider in the reader that dims pages, for reading at night."
+          value={settings.extraDim}
+          onChange={(v) => set({ extraDim: v })}
+        />
+      </section>
+
+      <section className="card">
+        <h3>Chapters</h3>
+        <Choice
+          label="Chapter sort"
+          value={settings.chapterSort}
+          options={[
+            { id: "desc", name: "Newest first" },
+            { id: "asc", name: "Oldest first" },
+          ]}
+          onChange={(v) => set({ chapterSort: v })}
+        />
+        <Toggle
+          label="Skip duplicate chapters"
+          desc="When a source lists the same chapter from several groups, read just one."
+          value={settings.skipDuplicates}
+          onChange={(v) => set({ skipDuplicates: v })}
+        />
+        <Toggle
+          label="Skip read chapters"
+          desc="Jump past chapters you've already read in the reader."
+          value={settings.skipRead}
+          onChange={(v) => set({ skipRead: v })}
+        />
+      </section>
+    </>
+  );
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+function StorageSection() {
+  const [info, setInfo] = useState<StorageInfo | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const refresh = () => getStorageInfo().then(setInfo);
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!info) {
+    return (
+      <section className="card">
+        <p className="muted">Storage details are available in the desktop app.</p>
+      </section>
+    );
+  }
+  const total = info.cacheBytes + info.dataBytes;
+  const pct = (n: number) => `${total ? Math.max(2, (n / total) * 100) : 0}%`;
+  return (
+    <>
+      <section className="card storage-card">
+        <div className="big-number">{formatBytes(total)}</div>
+        <div className="muted small">used by Shiori's library and cache</div>
+        <div className="storage-bar">
+          <span className="seg cache" style={{ width: pct(info.cacheBytes) }} />
+          <span className="seg data" style={{ width: pct(info.dataBytes) }} />
+        </div>
+        <div className="storage-legend">
+          <div>
+            <span className="dot cache" /> Cache <span className="grow" /> {formatBytes(info.cacheBytes)}
+          </div>
+          <div>
+            <span className="dot data" /> Library & extensions <span className="grow" /> {formatBytes(info.dataBytes)}
+          </div>
+        </div>
+        <div className="setting-row">
+          <div>
+            <div>Clear cache</div>
+            <div className="muted small">Cached pages and covers make reading faster. They're downloaded again when needed.</div>
+          </div>
           <button
-            key={m.id}
-            className={`mode-option ${settings.readerMode === m.id ? "active" : ""}`}
-            onClick={() => updateSettings({ readerMode: m.id })}
+            className="btn"
+            disabled={clearing}
+            onClick={async () => {
+              setClearing(true);
+              await clearImageCache().catch(() => {});
+              await refresh();
+              setClearing(false);
+            }}
           >
-            <div className="mode-name">
-              {settings.readerMode === m.id && <Icon name="check" size={16} />} {m.name}
-            </div>
-            <div className="muted small">{m.desc}</div>
+            {clearing ? "Clearing…" : "Clear"}
           </button>
-        ))}
-      </div>
-    </section>
+        </div>
+      </section>
+
+      <section className="card">
+        <h3>Memory</h3>
+        <div className="setting-row">
+          <div>
+            <div>Manga engine memory limit</div>
+            <div className="muted small">
+              Lower keeps more RAM free for games. The whole app uses roughly this plus ~300 MB. Applies after restarting
+              Shiori.
+            </div>
+          </div>
+          <select
+            className="input"
+            value={info.memoryLimitMb}
+            aria-label="Memory limit"
+            onChange={async (e) => {
+              await setMemoryLimit(Number(e.target.value));
+              setSaved(true);
+              refresh();
+            }}
+          >
+            {info.memoryChoices.map((mb) => (
+              <option key={mb} value={mb}>
+                {mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB` : `${mb} MB`}
+              </option>
+            ))}
+          </select>
+        </div>
+        {info.engineRamBytes > 0 && (
+          <p className="muted small">The engine is using {formatBytes(info.engineRamBytes)} right now.</p>
+        )}
+        {saved && <p className="small">Saved. Restart Shiori to apply.</p>}
+      </section>
+    </>
   );
 }
 

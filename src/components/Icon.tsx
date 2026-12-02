@@ -23,6 +23,7 @@ const PATHS: Record<string, string> = {
   download: "M12 4v12m0 0-5-5m5 5 5-5M5 20h14",
   upload: "M12 20V8m0 0-5 5m5-5 5 5M5 4h14",
   check: "M5 12.5 10 17l9-10",
+  incognito: "M3 11h18M5 11l2-6h10l2 6M7.5 18.5a2.5 2.5 0 1 0 0-.01M16.5 18.5a2.5 2.5 0 1 0 0-.01M10 18.5h4",
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
 };
 

@@ -11,6 +11,8 @@ import {
   type Manga,
 } from "../api";
 import type { Nav } from "../App";
+import { continueTarget } from "../chapters";
+import { useSettings } from "../settings";
 import Icon from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
 
@@ -23,26 +25,12 @@ const STATUS: Record<string, string> = {
   ON_HIATUS: "On hiatus",
 };
 
+/** Series older than this are refreshed from the source when opened. */
+const STALE_AFTER_SECONDS = 30 * 60;
+
 function formatDate(ms: string): string {
   const n = Number(ms);
   return n ? new Date(n).toLocaleDateString() : "";
-}
-
-/** Where "Continue" should go: the chapter you last opened, or the one after it if you finished it. */
-export function continueTarget(chapters: Chapter[]): { chapter: Chapter; resumed: boolean } | null {
-  if (!chapters.length) return null;
-  const oldestFirst = [...chapters].sort((a, b) => a.sourceOrder - b.sourceOrder);
-  const last = oldestFirst.reduce<Chapter | null>(
-    (best, c) => (Number(c.lastReadAt ?? 0) > Number(best?.lastReadAt ?? 0) ? c : best),
-    null,
-  );
-  if (last && Number(last.lastReadAt ?? 0) > 0) {
-    if (!last.isRead) return { chapter: last, resumed: true };
-    const after = oldestFirst.slice(oldestFirst.indexOf(last) + 1).find((c) => !c.isRead);
-    return { chapter: after ?? last, resumed: true };
-  }
-  const firstUnread = oldestFirst.find((c) => !c.isRead);
-  return { chapter: firstUnread ?? oldestFirst[0], resumed: oldestFirst.some((c) => c.isRead) };
 }
 
 export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav }) {
@@ -50,7 +38,8 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [refreshing, setRefreshing] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [newestFirst, setNewestFirst] = useState(true);
+  const settings = useSettings();
+  const [newestFirst, setNewestFirst] = useState(settings.chapterSort === "desc");
   const [expanded, setExpanded] = useState(false);
   const [libBusy, setLibBusy] = useState(false);
 
@@ -69,14 +58,23 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
   };
 
   useEffect(() => {
-    // Show what's stored straight away, then ask the source for the latest.
+    // Show what's stored straight away; only ask the source again if it's been a while.
+    let cancelled = false;
     getMangaAndChapters(mangaId)
       .then((stored) => {
-        setManga((m) => m ?? stored.manga);
-        setChapters((c) => (c.length ? c : stored.chapters));
+        if (cancelled) return;
+        setManga(stored.manga);
+        setChapters(stored.chapters);
+        const age = stored.manga.chaptersAge == null ? Infinity : Number(stored.manga.chaptersAge);
+        if (stored.chapters.length === 0 || !stored.manga.description || age > STALE_AFTER_SECONDS) refresh();
+        else setRefreshing(false);
       })
-      .catch(() => {});
-    refresh();
+      .catch(() => {
+        if (!cancelled) refresh();
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [mangaId]);
 
   const sorted = useMemo(

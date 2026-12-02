@@ -1698,3 +1698,248 @@ section > h2 {
   margin-top: 7px;
   font-size: 13px;
 }
+
+/* ---------- Reader options ---------- */
+
+.reader.bg-gray {
+  background: #2a2a2e;
+}
+.reader.bg-white {
+  background: #f4f4f2;
+}
+.reader.bg-white .strip-end,
+.reader.bg-white .chapter-divider {
+  color: #555;
+}
+.reader.zoomed {
+  cursor: grab;
+}
+.reader.zoomed:active {
+  cursor: grabbing;
+}
+/* Zoom: pages grow by --zoom and their box scrolls (drag to pan). */
+.strip[style*="--zoom"] {
+  align-items: safe center;
+  overflow-x: auto;
+}
+.strip[style*="--zoom"] .strip-page {
+  width: calc(100% * var(--zoom));
+  max-width: calc(900px * var(--zoom));
+  flex-shrink: 0;
+}
+.snap.no-snap {
+  scroll-snap-type: none;
+}
+.snap-page[style*="--zoom"] {
+  overflow: auto;
+  align-items: safe center;
+  justify-content: safe center;
+}
+.snap-page[style*="--zoom"] img {
+  max-width: none;
+  max-height: none;
+  height: calc(100% * var(--zoom));
+}
+.paged[style*="--zoom"] {
+  overflow: auto;
+  align-items: safe center;
+  justify-content: safe center;
+}
+.paged[style*="--zoom"] .spread {
+  height: calc(100% * var(--zoom));
+}
+.spread {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  max-width: 100%;
+}
+.spread.rtl {
+  flex-direction: row-reverse;
+}
+.spread .paged-page {
+  max-height: 100%;
+}
+.spread.double .paged-page {
+  max-width: 50%;
+  object-fit: contain;
+}
+.paged[style*="--zoom"] .paged-page {
+  max-height: none;
+  max-width: none;
+  height: 100%;
+}
+.dim-overlay {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 4;
+}
+.dim-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.dim-control input {
+  width: 90px;
+  accent-color: var(--accent);
+}
+.incognito-pill {
+  margin-left: 8px;
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+/* ---------- Sidebar extras ---------- */
+
+.tab-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.incognito-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 2px 4px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.incognito-toggle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+.incognito-toggle.on {
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
+}
+@media (max-width: 760px) {
+  .incognito-toggle span {
+    display: none;
+  }
+}
+
+/* ---------- Settings controls ---------- */
+
+.toggle-row {
+  cursor: pointer;
+}
+.switch {
+  appearance: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s var(--ease);
+  margin: 0;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s var(--ease);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.switch:checked {
+  background: var(--accent);
+}
+.switch:checked::after {
+  transform: translateX(18px);
+}
+.value-pill {
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.setting-row input[type="range"] {
+  accent-color: var(--accent);
+  width: 160px;
+}
+.storage-card .big-number {
+  font-size: 40px;
+}
+.storage-bar {
+  display: flex;
+  gap: 4px;
+  height: 10px;
+  margin: 16px 0 12px;
+}
+.storage-bar .seg {
+  border-radius: 999px;
+}
+.seg.cache,
+.dot.cache {
+  background: var(--accent);
+}
+.seg.data,
+.dot.data {
+  background: rgba(255, 255, 255, 0.7);
+}
+.storage-legend > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* ---------- Library update ---------- */
+
+.update-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.update-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.update-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width 0.4s var(--ease);
+}

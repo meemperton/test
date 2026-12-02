@@ -162,6 +162,79 @@ try {
   fail("eclipse import", (e as Error).message);
 }
 
+/* ---------- New requests: updates and cache ---------- */
+
+await check("update all extensions", api.updateAllExtensions, true);
+await check("library update progress", api.getLibraryUpdateProgress, true);
+await check("start library update", api.startLibraryUpdate, true);
+await check("clear image cache", api.clearImageCache, true);
+
+/* ---------- Real sources from the Keiyoushi repository ---------- */
+// These depend on outside websites, so problems there are warnings; a malformed request still fails.
+
+let warnings = 0;
+async function live<T>(name: string, fn: () => Promise<T>, ok: (v: T) => boolean, detail: (v: T) => string): Promise<T | undefined> {
+  try {
+    const v = await fn();
+    if (ok(v)) console.log(`PASS  live: ${name} (${detail(v)})`);
+    else {
+      warnings++;
+      console.log(`WARN  live: ${name} (${detail(v)})`);
+    }
+    return v;
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (MALFORMED.test(msg)) fail(`live: ${name}`, msg);
+    else {
+      warnings++;
+      console.log(`WARN  live: ${name}: ${msg.split("\n")[0].slice(0, 160)}`);
+    }
+  }
+}
+
+const KEIYOUSHI = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json";
+await live("add Keiyoushi repository", () => api.addStore(KEIYOUSHI), () => true, () => "added");
+const exts = await live("list extensions", api.fetchExtensions, (l) => l.length > 100, (l) => `${l.length} extensions`);
+const mangadex = exts?.find((e) => e.pkgName.endsWith(".all.mangadex"));
+if (mangadex) {
+  await live("install MangaDex", () => api.changeExtension(mangadex.pkgName, "install"), (e) => !!e?.isInstalled, (e) => `installed: ${e?.isInstalled}`);
+  const sources = await live("list sources", api.listSources, (l) => l.some((x) => x.name === "MangaDex"), (l) => `${l.length} sources`);
+  const src = sources?.find((x) => x.name === "MangaDex" && x.lang === "en") ?? sources?.find((x) => x.name === "MangaDex");
+  if (src) {
+    await live("source filters", () => api.getSourceFilters(src.id), (f) => f.length > 0, (f) => `${f.length} filters`);
+    const popular = await live("browse popular", () => api.browseSource(src.id, "POPULAR", 1), (r) => r.mangas.length > 0, (r) => `${r.mangas.length} titles`);
+    await live("search", () => api.searchSource(src.id, 1, "frieren", []), (r) => r.mangas.length > 0, (r) => `${r.mangas.length} results`);
+
+    // Open titles until one has a chapter with readable pages (some only link to official sites).
+    let pagesOk = false;
+    for (const m of popular?.mangas.slice(0, 5) ?? []) {
+      const details = await live(`open “${m.title}”`, () => api.fetchMangaAndChapters(m.id), (d) => d.chapters.length > 0, (d) => `${d.chapters.length} chapters`);
+      for (const c of details?.chapters.slice(0, 3) ?? []) {
+        const pages = await live(`pages of ${c.name}`, () => api.fetchChapterPages(c.id), (p) => p.length > 0, (p) => `${p.length} pages`);
+        if (pages?.length) {
+          const res = await fetch(`http://127.0.0.1:4567${pages[0]}`);
+          const bytes = (await res.arrayBuffer()).byteLength;
+          expect("live: page image downloads", res.ok && bytes > 1000, `${res.status}, ${bytes} bytes`);
+          const again = Date.now();
+          await (await fetch(`http://127.0.0.1:4567${pages[0]}`)).arrayBuffer();
+          console.log(`INFO  cached page reload took ${Date.now() - again} ms`);
+          pagesOk = true;
+          break;
+        }
+      }
+      if (pagesOk) break;
+    }
+    if (!pagesOk) {
+      warnings++;
+      console.log("WARN  live: couldn't find a chapter with readable pages");
+    }
+  }
+} else {
+  warnings++;
+  console.log("WARN  live: MangaDex extension not found in the repository");
+}
+console.log(`\n${warnings} live warning(s).`);
+
 /* ---------- Export ---------- */
 
 try {
