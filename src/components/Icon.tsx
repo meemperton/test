@@ -24,6 +24,7 @@ const PATHS: Record<string, string> = {
   upload: "M12 20V8m0 0-5 5m5-5 5 5M5 4h14",
   check: "M5 12.5 10 17l9-10",
   incognito: "M3 11h18M5 11l2-6h10l2 6M7.5 18.5a2.5 2.5 0 1 0 0-.01M16.5 18.5a2.5 2.5 0 1 0 0-.01M10 18.5h4",
+  sidebar: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 5v14",
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
 };
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
 import { initServerUrl, waitForServer } from "./api";
 import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
@@ -58,6 +58,21 @@ export default function App() {
   const settings = useSettings();
   const updateCount = useUpdateCount();
 
+  // Arc-style sidebar: pinned, or hidden until the mouse touches the left edge.
+  // Narrow windows (e.g. a third of the screen) always use the hidden style.
+  const narrow = useNarrow();
+  const autoHide = settings.sidebarAutoHide || narrow;
+  const [peek, setPeek] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showSidebar = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setPeek(true);
+  };
+  const hideSidebarSoon = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setPeek(false), 350);
+  };
+
   useEffect(() => {
     applyTheme(themeById(settings.theme));
     try {
@@ -88,12 +103,17 @@ export default function App() {
     tab: (t, query) => setStack([{ name: t, query }]),
   };
 
-  // Ctrl+K jumps to search from anywhere, like a command bar.
+  // Ctrl+K jumps to search from anywhere, like a command bar; Ctrl+S hides/pins the sidebar, like Arc.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "k") {
         e.preventDefault();
         setStack([{ name: "search" }]);
+      } else if (key === "s") {
+        e.preventDefault();
+        updateSettings({ sidebarAutoHide: !getSettings().sidebarAutoHide });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -134,18 +154,41 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user" transition={spring}>
       <Backdrop />
-      <div className="shell">
-        <nav className="sidebar" aria-label="Main">
+      <div className={`shell ${autoHide ? "sidebar-auto" : ""}`}>
+        {autoHide && <div className="edge-zone" onMouseEnter={showSidebar} aria-hidden="true" />}
+        <motion.nav
+          className="sidebar"
+          aria-label="Main"
+          initial={false}
+          animate={autoHide ? { x: peek ? 0 : -260, opacity: peek ? 1 : 0 } : { x: 0, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 420, damping: 38 }}
+          onMouseEnter={autoHide ? showSidebar : undefined}
+          onMouseLeave={autoHide ? hideSidebarSoon : undefined}
+          onFocus={autoHide ? showSidebar : undefined}
+        >
           <div className="brand">
             <img src="/icon.png" alt="" />
             <span>Shiori</span>
+            {!narrow && (
+              <button
+                className="icon-btn pin-btn"
+                onClick={() => updateSettings({ sidebarAutoHide: !settings.sidebarAutoHide })}
+                title={settings.sidebarAutoHide ? "Keep sidebar open (Ctrl+S)" : "Hide sidebar (Ctrl+S)"}
+                aria-label={settings.sidebarAutoHide ? "Keep sidebar open" : "Hide sidebar"}
+              >
+                <Icon name="sidebar" size={16} />
+              </button>
+            )}
           </div>
           <LayoutGroup id="sidebar">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 className={`tab ${tab === t.id ? "active" : ""}`}
-                onClick={() => nav.tab(t.id)}
+                onClick={() => {
+                  nav.tab(t.id);
+                  if (autoHide) setPeek(false);
+                }}
                 aria-current={tab === t.id ? "page" : undefined}
               >
                 {tab === t.id && <motion.span layoutId="tab-highlight" className="tab-highlight" />}
@@ -170,7 +213,7 @@ export default function App() {
             <Icon name="incognito" size={17} />
             <span>{settings.incognito ? "Incognito on" : "Incognito"}</span>
           </button>
-        </nav>
+        </motion.nav>
         <main className="panel">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
@@ -193,4 +236,17 @@ export default function App() {
       </div>
     </MotionConfig>
   );
+}
+
+/** True when the window is narrow (e.g. snapped to a third of the screen). */
+function useNarrow(): boolean {
+  const query = "(max-width: 820px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
 }

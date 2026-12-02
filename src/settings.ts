@@ -18,6 +18,8 @@ export interface Settings {
   theme: string;
   incognito: boolean;
   checkUpdatesOnLaunch: boolean;
+  /** Hide the sidebar until the mouse touches the left edge, like Arc. */
+  sidebarAutoHide: boolean;
 
   // Reader
   readerMode: ReaderMode;
@@ -48,6 +50,7 @@ const DEFAULTS: Settings = {
   theme: "sunset",
   incognito: false,
   checkUpdatesOnLaunch: true,
+  sidebarAutoHide: false,
   readerMode: "eclipse",
   webtoonSeparate: true,
   webtoonMode: "continuous",

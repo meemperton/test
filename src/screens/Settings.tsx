@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
 import { THEMES } from "../theme";
 import {
   clearImageCache,
@@ -20,50 +19,82 @@ import Extensions from "./Extensions";
 import { checkUpdates, useUpdateCount } from "../updates";
 import Icon from "../components/Icon";
 
-type Section = "general" | "sources" | "reader" | "storage" | "backup" | "about";
+type SubPage = "extensions" | "storage" | "backup";
 
-const SECTIONS: { id: Section; label: string; icon: string }[] = [
-  { id: "general", label: "General", icon: "sparkle" },
-  { id: "reader", label: "Reader", icon: "list" },
-  { id: "sources", label: "Sources", icon: "puzzle" },
-  { id: "storage", label: "Storage", icon: "library" },
-  { id: "backup", label: "Backup & restore", icon: "download" },
-  { id: "about", label: "About", icon: "heart" },
-];
+const SUB_TITLES: Record<SubPage, string> = {
+  extensions: "Extensions",
+  storage: "Storage",
+  backup: "Backup & restore",
+};
 
-
+/** One scrolling page of grouped settings, like Eclipse. Bigger areas open as their own page. */
 export default function Settings() {
-  const [section, setSection] = useState<Section>("general");
+  const [sub, setSub] = useState<SubPage | null>(null);
+
+  if (sub) {
+    return (
+      <div className="page settings">
+        <header className="page-header">
+          <button className="icon-btn" onClick={() => setSub(null)} aria-label="Back to settings">
+            <Icon name="back" />
+          </button>
+          <h1>{SUB_TITLES[sub]}</h1>
+        </header>
+        {sub === "extensions" && (
+          <section className="card">
+            <Extensions />
+          </section>
+        )}
+        {sub === "storage" && <StorageSection />}
+        {sub === "backup" && <BackupSection />}
+      </div>
+    );
+  }
+
   return (
     <div className="page settings">
       <header className="page-header">
         <h1>Settings</h1>
       </header>
-      <div className="settings-layout">
-        <nav className="settings-nav">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              className={`tab ${section === s.id ? "active" : ""}`}
-              onClick={() => setSection(s.id)}
-              aria-current={section === s.id ? "page" : undefined}
-            >
-              {section === s.id && <motion.span layoutId="settings-highlight" className="tab-highlight" />}
-              <Icon name={s.icon} size={16} />
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="settings-body">
-          {section === "general" && <GeneralSection />}
-          {section === "storage" && <StorageSection />}
-          {section === "sources" && <SourcesSection />}
-          {section === "reader" && <ReaderSection />}
-          {section === "backup" && <BackupSection />}
-          {section === "about" && <AboutSection />}
-        </div>
-      </div>
+      <GroupLabel>General</GroupLabel>
+      <GeneralSection />
+      <GroupLabel>Reading</GroupLabel>
+      <ReaderSection />
+      <GroupLabel>Sources</GroupLabel>
+      <SourcesSection onOpen={setSub} />
+      <GroupLabel>Data</GroupLabel>
+      <DataLinks onOpen={setSub} />
+      <AboutSection />
     </div>
+  );
+}
+
+function GroupLabel({ children }: { children: React.ReactNode }) {
+  return <div className="group-label">{children}</div>;
+}
+
+/** A row that opens a sub-page. */
+function NavRow({ icon, label, detail, onClick }: { icon: string; label: string; detail?: string; onClick: () => void }) {
+  return (
+    <button className="nav-row" onClick={onClick}>
+      <Icon name={icon} size={18} />
+      <span className="grow">{label}</span>
+      {detail && <span className="muted small">{detail}</span>}
+      <Icon name="forward" size={16} />
+    </button>
+  );
+}
+
+function DataLinks({ onOpen }: { onOpen: (p: SubPage) => void }) {
+  const [size, setSize] = useState<string | undefined>();
+  useEffect(() => {
+    getStorageInfo().then((i) => i && setSize(formatBytes(i.cacheBytes + i.dataBytes)));
+  }, []);
+  return (
+    <section className="card list-card">
+      <NavRow icon="library" label="Storage" detail={size} onClick={() => onOpen("storage")} />
+      <NavRow icon="download" label="Backup & restore" detail="Eclipse, Mihon" onClick={() => onOpen("backup")} />
+    </section>
   );
 }
 
@@ -147,12 +178,18 @@ function GeneralSection() {
       </div>
     </section>
     <section className="card">
-      <h3>Privacy & updates</h3>
+      <h3>Behaviour</h3>
       <Toggle
         label="Incognito mode"
         desc="Read without saving history, progress or your streak. Also in the sidebar."
         value={settings.incognito}
         onChange={(v) => set({ incognito: v })}
+      />
+      <Toggle
+        label="Hide sidebar"
+        desc="Like Arc: the sidebar slides out when your mouse touches the left edge. Ctrl+S toggles it."
+        value={settings.sidebarAutoHide}
+        onChange={(v) => set({ sidebarAutoHide: v })}
       />
       <Toggle
         label="Check for source updates on launch"
@@ -166,7 +203,7 @@ function GeneralSection() {
   );
 }
 
-function SourcesSection() {
+function SourcesSection({ onOpen }: { onOpen: (p: SubPage) => void }) {
   const settings = useSettings();
   const [sources, setSources] = useState<Source[]>([]);
   useEffect(() => {
@@ -202,12 +239,16 @@ function SourcesSection() {
           </div>
           {picker(settings.backupSourceId, (v) => updateSettings({ backupSourceId: v }), "None")}
         </div>
-        {sources.length === 0 && <p className="muted small">Install a source below first.</p>}
+        {sources.length === 0 && <p className="muted small">Install a source from Extensions first.</p>}
       </section>
       <UpdatesCard />
-      <section className="card">
-        <h3>Extensions</h3>
-        <Extensions />
+      <section className="card list-card">
+        <NavRow
+          icon="puzzle"
+          label="Extensions"
+          detail={`${sources.length} source${sources.length === 1 ? "" : "s"} installed`}
+          onClick={() => onOpen("extensions")}
+        />
       </section>
     </>
   );
