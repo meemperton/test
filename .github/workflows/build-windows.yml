@@ -40,10 +40,10 @@ jobs:
           Write-Host "Using $($jar.Name)"
           Copy-Item $jar.FullName src-tauri/server/Suwayomi-Server.jar
 
-      - name: Download a Java runtime (Temurin 21)
+      - name: Download a Java runtime (Temurin 25, same version Suwayomi ships with)
         shell: pwsh
         run: |
-          Invoke-WebRequest "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse" -OutFile jre.zip
+          Invoke-WebRequest "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jre/hotspot/normal/eclipse" -OutFile jre.zip
           Expand-Archive jre.zip -DestinationPath dl-jre
           $dir = Get-ChildItem dl-jre -Directory | Select-Object -First 1
           Move-Item $dir.FullName src-tauri/server/jre
