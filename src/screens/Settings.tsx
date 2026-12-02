@@ -186,8 +186,8 @@ function GeneralSection() {
         onChange={(v) => set({ incognito: v })}
       />
       <Toggle
-        label="Hide sidebar"
-        desc="Like Arc: the sidebar slides out when your mouse touches the left edge. Ctrl+S toggles it."
+        label="Compact sidebar"
+        desc="Shrink the sidebar to icons; click its top button (or Ctrl+S) to open it fully."
         value={settings.sidebarAutoHide}
         onChange={(v) => set({ sidebarAutoHide: v })}
       />

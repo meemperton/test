@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
 import { initServerUrl, waitForServer } from "./api";
 import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
@@ -58,20 +58,20 @@ export default function App() {
   const settings = useSettings();
   const updateCount = useUpdateCount();
 
-  // Arc-style sidebar: pinned, or hidden until the mouse touches the left edge.
-  // Narrow windows (e.g. a third of the screen) always use the hidden style.
+  // Sidebar: full, or collapsed to a slim icon rail that expands over the page when you click
+  // its button. Narrow windows (e.g. a third of the screen) always use the rail.
   const narrow = useNarrow();
-  const autoHide = settings.sidebarAutoHide || narrow;
-  const [peek, setPeek] = useState(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showSidebar = () => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    setPeek(true);
-  };
-  const hideSidebarSoon = () => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setPeek(false), 350);
-  };
+  const collapsed = settings.sidebarAutoHide || narrow;
+  const [expanded, setExpanded] = useState(false);
+  const showLabels = !collapsed || expanded;
+
+  // Esc closes the expanded sidebar.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
 
   useEffect(() => {
     applyTheme(themeById(settings.theme));
@@ -113,7 +113,12 @@ export default function App() {
         setStack([{ name: "search" }]);
       } else if (key === "s") {
         e.preventDefault();
-        updateSettings({ sidebarAutoHide: !getSettings().sidebarAutoHide });
+        // In narrow windows the rail is always used, so Ctrl+S just opens/closes the full sidebar.
+        if (window.matchMedia(NARROW_QUERY).matches) setExpanded((x) => !x);
+        else {
+          updateSettings({ sidebarAutoHide: !getSettings().sidebarAutoHide });
+          setExpanded(false);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -154,29 +159,35 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user" transition={spring}>
       <Backdrop />
-      <div className={`shell ${autoHide ? "sidebar-auto" : ""}`}>
-        {autoHide && <div className="edge-zone" onMouseEnter={showSidebar} aria-hidden="true" />}
+      <div className={`shell ${collapsed ? "has-rail" : ""}`}>
+        {collapsed && expanded && <div className="scrim" onClick={() => setExpanded(false)} aria-hidden="true" />}
         <motion.nav
-          className="sidebar"
+          className={`sidebar ${collapsed ? "rail" : ""} ${showLabels ? "labels" : ""} ${collapsed && expanded ? "expanded" : ""}`}
           aria-label="Main"
           initial={false}
-          animate={autoHide ? { x: peek ? 0 : -260, opacity: peek ? 1 : 0 } : { x: 0, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 420, damping: 38 }}
-          onMouseEnter={autoHide ? showSidebar : undefined}
-          onMouseLeave={autoHide ? hideSidebarSoon : undefined}
-          onFocus={autoHide ? showSidebar : undefined}
+          animate={{ width: showLabels ? 216 : 60 }}
+          transition={{ type: "spring", stiffness: 420, damping: 40 }}
         >
           <div className="brand">
-            <img src="/icon.png" alt="" />
-            <span>Shiori</span>
-            {!narrow && (
-              <button
-                className="icon-btn pin-btn"
-                onClick={() => updateSettings({ sidebarAutoHide: !settings.sidebarAutoHide })}
-                title={settings.sidebarAutoHide ? "Keep sidebar open (Ctrl+S)" : "Hide sidebar (Ctrl+S)"}
-                aria-label={settings.sidebarAutoHide ? "Keep sidebar open" : "Hide sidebar"}
-              >
-                <Icon name="sidebar" size={16} />
+            {showLabels ? (
+              <>
+                <img src="/icon.png" alt="" />
+                <span>Shiori</span>
+                <button
+                  className="icon-btn pin-btn"
+                  onClick={() => {
+                    if (collapsed) setExpanded(false);
+                    else updateSettings({ sidebarAutoHide: true });
+                  }}
+                  title="Collapse sidebar (Ctrl+S)"
+                  aria-label="Collapse sidebar"
+                >
+                  <Icon name="sidebar" size={16} />
+                </button>
+              </>
+            ) : (
+              <button className="icon-btn rail-expand" onClick={() => setExpanded(true)} title="Expand sidebar (Ctrl+S)" aria-label="Expand sidebar">
+                <Icon name="sidebar" size={18} />
               </button>
             )}
           </div>
@@ -187,13 +198,15 @@ export default function App() {
                 className={`tab ${tab === t.id ? "active" : ""}`}
                 onClick={() => {
                   nav.tab(t.id);
-                  if (autoHide) setPeek(false);
+                  setExpanded(false);
                 }}
                 aria-current={tab === t.id ? "page" : undefined}
+                aria-label={t.label}
+                title={showLabels ? undefined : t.label}
               >
                 {tab === t.id && <motion.span layoutId="tab-highlight" className="tab-highlight" />}
                 <Icon name={t.icon} />
-                <span>{t.label}</span>
+                <span className="tab-label">{t.label}</span>
                 {t.id === "search" && <kbd>Ctrl K</kbd>}
                 {t.id === "settings" && updateCount > 0 && (
                   <span className="tab-badge" title={`${updateCount} source updates`}>
@@ -208,10 +221,11 @@ export default function App() {
             className={`incognito-toggle ${settings.incognito ? "on" : ""}`}
             onClick={() => updateSettings({ incognito: !settings.incognito })}
             aria-pressed={settings.incognito}
+            aria-label="Incognito"
             title="Incognito: read without saving history, progress or streak"
           >
             <Icon name="incognito" size={17} />
-            <span>{settings.incognito ? "Incognito on" : "Incognito"}</span>
+            <span className="tab-label">{settings.incognito ? "Incognito on" : "Incognito"}</span>
           </button>
         </motion.nav>
         <main className="panel">
@@ -238,12 +252,13 @@ export default function App() {
   );
 }
 
+const NARROW_QUERY = "(max-width: 820px)";
+
 /** True when the window is narrow (e.g. snapped to a third of the screen). */
 function useNarrow(): boolean {
-  const query = "(max-width: 820px)";
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
   useEffect(() => {
-    const m = window.matchMedia(query);
+    const m = window.matchMedia(NARROW_QUERY);
     const on = () => setNarrow(m.matches);
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);

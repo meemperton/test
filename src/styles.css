@@ -1901,46 +1901,84 @@ section > h2 {
   transition: width 0.4s var(--ease);
 }
 
-/* ---------- Arc-style hiding sidebar ---------- */
+/* ---------- Compact sidebar: icon rail that expands on click ---------- */
 
-.shell.sidebar-auto {
-  padding-left: 8px;
+.sidebar {
+  overflow: hidden;
+  flex-shrink: 0;
 }
-.sidebar-auto .sidebar {
+.tab,
+.incognito-toggle,
+.brand {
+  white-space: nowrap;
+}
+.shell.has-rail {
+  padding-left: 76px;
+}
+.rail {
   position: fixed;
   top: 8px;
   bottom: 8px;
   left: 8px;
   z-index: 50;
+  padding: 10px 8px;
   border-radius: 16px;
-  background: rgba(20, 16, 24, 0.72);
+  background: rgba(20, 16, 24, 0.32);
+  border: 1px solid var(--line);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.rail.expanded {
+  background: rgba(20, 16, 24, 0.78);
   backdrop-filter: blur(28px) saturate(1.5);
-  border: 1px solid var(--line-strong);
+  border-color: var(--line-strong);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
-.edge-zone {
+.scrim {
   position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 10px;
-  z-index: 40;
+  inset: 0;
+  z-index: 45;
+  background: rgba(0, 0, 0, 0.25);
+  animation: fade-in 0.2s var(--ease);
 }
-/* A faint handle so you know where the sidebar lives. */
-.edge-zone::after {
-  content: "";
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Icons only: hide labels and centre the icons. */
+.sidebar:not(.labels) .tab-label,
+.sidebar:not(.labels) kbd {
+  display: none;
+}
+.sidebar:not(.labels) .tab,
+.sidebar:not(.labels) .incognito-toggle {
+  justify-content: center;
+  padding: 10px 0;
+}
+.sidebar:not(.labels) .brand {
+  justify-content: center;
+  padding: 0 0 14px;
+}
+.sidebar:not(.labels) .tab-badge {
   position: absolute;
-  left: 3px;
-  top: 50%;
-  width: 3px;
-  height: 44px;
-  margin-top: -22px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
-  transition: background 0.2s;
+  top: 3px;
+  right: 6px;
+  min-width: 15px;
+  height: 15px;
+  font-size: 9px;
+  padding: 0 4px;
+  z-index: 2;
 }
-.edge-zone:hover::after {
-  background: var(--accent);
+.sidebar:not(.labels) .incognito-toggle {
+  margin: 8px 0 0;
+}
+.rail-expand {
+  width: 40px;
+  height: 36px;
+  color: var(--muted);
+}
+.rail-expand:hover {
+  color: var(--text);
 }
 .brand {
   position: relative;
@@ -1955,7 +1993,7 @@ section > h2 {
 }
 .sidebar:hover .pin-btn,
 .pin-btn:focus-visible,
-.sidebar-auto .pin-btn {
+.rail .pin-btn {
   opacity: 1;
 }
 
