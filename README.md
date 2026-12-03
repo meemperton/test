@@ -13,7 +13,7 @@ such as the ones in the Keiyoushi repository.
 
 The sidebar has five tabs:
 
-- **Home**: continue where you left off, recently viewed, your reading streak, and recommendations from AniList.
+- **Home**: continue where you left off, recently read, your reading streak, and Discover (popular and latest from your main source).
 - **Search**: searches your main source, and falls back to your backup source if it fails or finds nothing.
   The filter button shows the source's own tags and sort options. Ctrl+K opens it from anywhere.
 - **Library**: series you've added (the heart on a series page), with unread counts and categories.

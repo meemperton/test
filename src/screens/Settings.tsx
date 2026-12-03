@@ -710,7 +710,6 @@ function AboutSection() {
       <p className="muted">栞 · “bookmark”</p>
       <p className="muted small">
         Uses Mihon/Tachiyomi extensions through Suwayomi-Server (MPL-2.0), bundled with its own Java runtime.
-        Recommendations from AniList.
       </p>
     </section>
   );

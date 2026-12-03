@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { browseSource, getHistory, getLibrary, getMangaAndChapters, listSources, type HistoryItem, type Manga, type Source } from "../api";
+import { browseSource, getHistory, getMangaAndChapters, listSources, type HistoryItem, type Manga, type Source } from "../api";
 import { useSettings } from "../settings";
 import { computeStats, loadActivity, onActivityChange, today, type ActivityEntry } from "../activity";
-import { forYou, topGenres, trending, type Rec } from "../anilist";
 import { continueTarget } from "../chapters";
 import type { Nav } from "../App";
 import Icon from "../components/Icon";
@@ -23,7 +22,6 @@ function progressPct(h: HistoryItem): number {
 export default function Home({ nav }: { nav: Nav }) {
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
-  const [recs, setRecs] = useState<{ title: string; items: Rec[] } | null>(null);
   const settings = useSettings();
   const discover = useDiscover(settings.mainSourceId);
 
@@ -35,18 +33,6 @@ export default function Home({ nav }: { nav: Nav }) {
     refresh();
     const off = onActivityChange(refresh);
 
-    // One recommendations row: your favourite genre if we know it, otherwise what's trending.
-    (async () => {
-      try {
-        const lib = await getLibrary().catch(() => []);
-        const [genre] = topGenres(lib.map((m) => m.genre ?? []), 1);
-        const owned = new Set(lib.map((m) => m.title.toLowerCase()));
-        const items = (genre ? await forYou([genre]) : await trending()).filter((r) => !owned.has(r.title.toLowerCase()));
-        setRecs({ title: genre ? `More ${genre}` : "Trending", items });
-      } catch {
-        setRecs(null);
-      }
-    })();
     return () => {
       off();
     };
@@ -165,24 +151,6 @@ export default function Home({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      {recs && recs.items.length > 0 && (
-        <section>
-          <div className="section-head">
-            <h3 className="row-heading">{recs.title} on AniList</h3>
-          </div>
-          <div className="shelf">
-            {recs.items.slice(0, 16).map((r) => (
-              <button key={r.id} className="shelf-item" onClick={() => nav.tab("search", r.title)} title={`Search for ${r.title}`}>
-                <div className="cover">
-                  <img src={r.cover} alt="" loading="lazy" />
-                </div>
-                <div className="shelf-title">{r.title}</div>
-                {r.score ? <div className="shelf-sub muted">★ {(r.score / 10).toFixed(1)}</div> : null}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }
