@@ -12,7 +12,7 @@ import {
 import { langName } from "../lang";
 import { updateSettings, useSettings } from "../settings";
 
-export default function Extensions() {
+export default function Extensions({ showIntro = true }: { showIntro?: boolean }) {
   const [stores, setStores] = useState<ExtensionStore[]>([]);
   const [exts, setExts] = useState<Extension[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,7 +134,7 @@ export default function Extensions() {
   return (
     <div>
       <div className="row between">
-        <p className="muted small">Sources come from extension repositories, the same ones Mihon and Eclipse use.</p>
+        <p className="muted small">{showIntro && "Sources come from extension repositories, the same ones Mihon and Eclipse use."}</p>
         <button className="btn" onClick={refresh} disabled={loading}>
           ↻ Refresh
         </button>

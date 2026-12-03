@@ -17,8 +17,10 @@ export interface Settings {
   showNsfw: boolean;
   incognito: boolean;
   checkUpdatesOnLaunch: boolean;
-  /** Hide the sidebar until the mouse touches the left edge, like Arc. */
+  /** Shrink the sidebar to icons. */
   sidebarAutoHide: boolean;
+  /** First-run setup has been completed (or skipped). */
+  setupDone: boolean;
 
   // Reader
   readerMode: ReaderMode;
@@ -53,6 +55,7 @@ const DEFAULTS: Settings = {
   incognito: false,
   checkUpdatesOnLaunch: true,
   sidebarAutoHide: false,
+  setupDone: false,
   readerMode: "eclipse",
   webtoonSeparate: true,
   webtoonMode: "continuous",

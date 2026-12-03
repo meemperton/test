@@ -435,6 +435,35 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     return () => window.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Page modes: one wheel notch (or a short trackpad swipe) turns exactly one page, with the
+  // slide animation. Extra wheel events while a page is turning (fast spins, trackpad momentum)
+  // are absorbed instead of skipping pages.
+  const wheelAcc = useRef(0);
+  const wheelLock = useRef(0);
+  useEffect(() => {
+    if (mode === "continuous") return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || zoom > 1) return; // zooming, or panning a zoomed page
+      if ((e.target as HTMLElement).closest(".reader-top, .reader-bottom, .reader-panel")) return;
+      e.preventDefault();
+      const now = Date.now();
+      if (now < wheelLock.current) {
+        wheelLock.current = Math.max(wheelLock.current, now + 120);
+        wheelAcc.current = 0;
+        return;
+      }
+      wheelAcc.current += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+      if (Math.abs(wheelAcc.current) >= 40) {
+        const dir = wheelAcc.current > 0 ? 1 : -1;
+        wheelAcc.current = 0;
+        wheelLock.current = now + 350;
+        step(dir);
+      }
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [mode, zoom, step]);
+
   // Double-click toggles zoom, centred where you clicked.
   const zoomTarget = useRef<{ el: HTMLElement; fx: number; fy: number } | null>(null);
   const onDoubleClick = (e: React.MouseEvent<HTMLElement>) => {

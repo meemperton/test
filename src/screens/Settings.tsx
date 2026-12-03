@@ -93,12 +93,13 @@ function DataLinks({ onOpen }: { onOpen: (p: SubPage) => void }) {
     <section className="card list-card">
       <NavRow icon="library" label="Storage" detail={size} onClick={() => onOpen("storage")} />
       <NavRow icon="download" label="Backup & restore" detail="Eclipse, Mihon" onClick={() => onOpen("backup")} />
+      <NavRow icon="sparkle" label="Run setup again" onClick={() => updateSettings({ setupDone: false })} />
     </section>
   );
 }
 
 /** A labelled on/off switch row. */
-function Toggle({ label, desc, value, onChange }: { label: string; desc?: string; value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, desc, value, onChange }: { label: string; desc?: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="setting-row toggle-row">
       <div>
@@ -111,7 +112,7 @@ function Toggle({ label, desc, value, onChange }: { label: string; desc?: string
 }
 
 /** A labelled dropdown row. */
-function Choice<T extends string>({
+export function Choice<T extends string>({
   label,
   desc,
   value,
@@ -501,7 +502,7 @@ function StorageSection() {
   );
 }
 
-function BackupSection() {
+export function BackupSection({ showExport = true }: { showExport?: boolean }) {
   const eclipseInput = useRef<HTMLInputElement>(null);
   const mihonInput = useRef<HTMLInputElement>(null);
   const [eclipse, setEclipse] = useState<{ bytes: Uint8Array; name: string; plan: ImportPlan } | null>(null);
@@ -686,12 +687,14 @@ function BackupSection() {
           <button className="btn" onClick={() => mihonInput.current?.click()}>
             <Icon name="upload" size={16} /> Restore backup
           </button>
-          <button className="btn" onClick={doExport} disabled={exporting}>
-            <Icon name="download" size={16} /> {exporting ? "Creating…" : "Export backup"}
-          </button>
+          {showExport && (
+            <button className="btn" onClick={doExport} disabled={exporting}>
+              <Icon name="download" size={16} /> {exporting ? "Creating…" : "Export backup"}
+            </button>
+          )}
         </div>
         {mihonState && <p className="muted small">{mihonState}</p>}
-        <p className="muted small">Exports include your library, progress, history, streak and settings.</p>
+        {showExport && <p className="muted small">Exports include your library, progress, history, streak and settings.</p>}
       </section>
 
       {error && <div className="error-box">{error}</div>}

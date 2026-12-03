@@ -13,6 +13,7 @@ import History from "./screens/History";
 import Settings from "./screens/Settings";
 import MangaView from "./screens/MangaView";
 import Reader from "./screens/Reader";
+import Setup from "./screens/Setup";
 
 type Tab = "home" | "search" | "library" | "history" | "settings";
 
@@ -115,6 +116,11 @@ export default function App() {
         )}
       </div>
     );
+  }
+
+  // First launch: walk through setup before showing the app.
+  if (!settings.setupDone) {
+    return <Setup onDone={() => setStack([{ name: "home" }])} />;
   }
 
   if (route.name === "reader") {
