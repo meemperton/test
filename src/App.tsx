@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
-import { initServerUrl, waitForServer } from "./api";
+import { flushPendingProgress, initServerUrl, onEngineStatus, waitForServer } from "./api";
 import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
 import { checkUpdates, useUpdateCount } from "./updates";
 import ErrorBoundary from "./components/ErrorBoundary";
+import EngineBanner from "./components/EngineBanner";
 import { loadActivity } from "./activity";
 import Icon from "./components/Icon";
 import Home from "./screens/Home";
@@ -50,6 +51,17 @@ export default function App() {
   const settings = useSettings();
   const updateCount = useUpdateCount();
 
+  // When the engine comes back after being unreachable, reload the current screen so it doesn't
+  // keep showing the old error.
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(
+    () =>
+      onEngineStatus((up) => {
+        if (up) setReloadKey((k) => k + 1);
+      }),
+    [],
+  );
+
   // Sidebar: full, or a slim icon rail. It never covers the page: the full sidebar always takes
   // its own space, so narrow windows (e.g. a third of the screen) only get the rail.
   const narrow = useNarrow();
@@ -63,6 +75,8 @@ export default function App() {
       .then(() => Promise.all([loadSettings(), loadActivity()]))
       .then(() => {
         setBoot({ state: "ready" });
+        // Send any reading progress that couldn't be saved last time.
+        flushPendingProgress();
         // Look for source updates in the background, like Eclipse does on launch.
         if (getSettings().checkUpdatesOnLaunch) checkUpdates();
       })
@@ -203,10 +217,11 @@ export default function App() {
           </button>
         </motion.nav>
         <main className="panel">
+          <EngineBanner onRecovered={() => setStack((s) => [...s])} />
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               className="panel-scroll"
-              key={`${stack.length}-${route.name}-${"mangaId" in route ? route.mangaId : ""}`}
+              key={`${stack.length}-${route.name}-${"mangaId" in route ? route.mangaId : ""}-${reloadKey}`}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, transition: { duration: 0.1 } }}

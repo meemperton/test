@@ -37,6 +37,15 @@ function expect(name: string, ok: boolean, detail = "") {
 console.log("Waiting for the server…");
 await api.waitForServer(300_000);
 
+/* ---------- Plain-English errors ---------- */
+
+const h = api.humanizeError;
+expect("error: no internet", /internet connection/.test(h("Exception while fetching data (/x) : java.net.UnknownHostException: site.com")));
+expect("error: cloudflare", /Cloudflare/.test(h("HTTP error 403")));
+expect("error: timeout", /too long/.test(h("java.net.SocketTimeoutException: timeout")));
+expect("error: site down", /having problems/.test(h("HTTP error 503")));
+expect("error: app bugs keep details", /Validation error/.test(h("Validation error (FieldUndefined@[x])")));
+
 /* ---------- Every request the app makes ---------- */
 
 await check("list repositories", api.listStores, true);

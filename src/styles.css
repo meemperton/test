@@ -1822,12 +1822,19 @@ section > h2 {
   align-items: center;
   width: 100%;
 }
+.strip-frame {
+  position: relative;
+  width: 100%;
+  max-width: 900px;
+}
 .strip-page {
   display: block;
   width: 100%;
-  max-width: 900px;
-  min-height: 40vh;
   user-select: none;
+}
+.strip-page.is-loading,
+.strip-page.is-failed {
+  min-height: 60vh;
 }
 .chapter-divider {
   display: flex;
@@ -1854,7 +1861,7 @@ section > h2 {
   align-items: safe center;
   overflow-x: auto;
 }
-.strip[style*="--zoom"] .strip-page {
+.strip[style*="--zoom"] .strip-frame {
   width: calc(100% * var(--zoom));
   max-width: calc(900px * var(--zoom));
   flex-shrink: 0;
@@ -1880,6 +1887,7 @@ section > h2 {
   scroll-snap-type: none;
 }
 .snap-page {
+  position: relative;
   height: 100%;
   display: flex;
   align-items: center;
@@ -1969,7 +1977,15 @@ section > h2 {
   max-height: 100%;
   object-fit: contain;
 }
-.spread.double .paged-page {
+.paged-frame {
+  position: relative;
+  height: 100%;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.spread.double .paged-frame {
   max-width: 50%;
 }
 .paged[style*="--zoom"] {
@@ -2140,4 +2156,64 @@ section > h2 {
   justify-content: space-between;
   padding: 14px 0 4px;
   background: linear-gradient(transparent, var(--bg) 30%);
+}
+
+/* ---------- Engine banner ---------- */
+
+.engine-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(560px, calc(100% - 24px));
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+.engine-banner svg {
+  color: var(--danger);
+}
+
+/* ---------- Page loading and failures ---------- */
+
+.page-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.page-overlay.failed {
+  pointer-events: auto;
+  color: var(--text-2);
+}
+.page-overlay p {
+  margin: 0;
+}
+img.is-failed {
+  visibility: hidden;
+}
+.paged-page.is-loading,
+.paged-page.is-failed,
+.snap-img.is-loading,
+.snap-img.is-failed {
+  min-width: 40vw;
+  min-height: 60vh;
+}
+.notice {
+  margin: -6px 0 0;
+}
+.show-more {
+  width: 100%;
+  margin-top: 6px;
 }

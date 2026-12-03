@@ -651,6 +651,7 @@ export function BackupSection({ showExport = true }: { showExport?: boolean }) {
             <div>
               <div>{progress.step}…</div>
               {progress.detail && <div className="muted small">{progress.detail}</div>}
+              <div className="muted small">Keep Shiori open until this finishes.</div>
             </div>
           </div>
         )}

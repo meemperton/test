@@ -16,6 +16,7 @@ import { useSettings } from "../settings";
 import Icon from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
 import { CategoryPicker } from "../components/Categories";
+import { useSlow } from "../useSlow";
 
 const STATUS: Record<string, string> = {
   ONGOING: "Ongoing",
@@ -28,6 +29,7 @@ const STATUS: Record<string, string> = {
 
 /** Series older than this are refreshed from the source when opened. */
 const STALE_AFTER_SECONDS = 30 * 60;
+const CHAPTER_BATCH = 150;
 
 function formatDate(ms: string): string {
   const n = Number(ms);
@@ -44,6 +46,8 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
   const [expanded, setExpanded] = useState(false);
   const [libBusy, setLibBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  // Long series (1000+ chapters) are shown in batches so the page stays quick.
+  const [shown, setShown] = useState(CHAPTER_BATCH);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -113,6 +117,7 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
   };
 
   const cover = serverAsset(manga?.thumbnailUrl);
+  const slow = useSlow(refreshing && chapters.length === 0);
 
   return (
     <div className="manga-page">
@@ -194,7 +199,15 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
           </div>
         )}
 
-        {error && <div className="error-box">{error}</div>}
+        {slow && <p className="muted small notice">Still waiting for the source… it may be slow right now.</p>}
+        {error && (
+          <div className="error-box">
+            <span>{error}</span>
+            <button className="btn" onClick={refresh}>
+              Retry
+            </button>
+          </div>
+        )}
 
         {picking && manga && (
           <CategoryPicker
@@ -213,7 +226,7 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
                 {newestFirst ? "Newest first" : "Oldest first"} <Icon name={newestFirst ? "down" : "up"} size={14} />
               </button>
             </div>
-            {sorted.map((c) => (
+            {sorted.slice(0, shown).map((c) => (
               <div className={`chapter-row ${c.isRead ? "read" : ""} ${target?.chapter.id === c.id ? "current" : ""}`} key={c.id}>
                 <button className="chapter-main" onClick={() => open(c)}>
                   <div className="grow">
@@ -229,6 +242,11 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
                 </button>
               </div>
             ))}
+            {sorted.length > shown && (
+              <button className="btn ghost show-more" onClick={() => setShown((n) => n + CHAPTER_BATCH * 2)}>
+                Show more ({sorted.length - shown} left)
+              </button>
+            )}
           </section>
         )}
       </div>

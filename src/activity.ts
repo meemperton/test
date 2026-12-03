@@ -61,16 +61,30 @@ export async function recordActivity(mangaId: number, add: { pages?: number; cha
   scheduleSave();
 }
 
-/** Merges imported activity (e.g. from Eclipse), adding to whatever is already there. */
+/**
+ * Merges imported activity (e.g. from Eclipse). Safe to repeat: importing the same backup twice
+ * keeps the larger value for each day instead of adding it again.
+ */
 export async function importActivity(entries: ActivityEntry[]) {
   const list = await loadActivity();
+  // Several imported entries can share a day and series; total those first.
+  const incoming = new Map<string, ActivityEntry>();
   for (const n of entries) {
+    const key = `${n.date}|${n.mangaId}`;
+    const t = incoming.get(key);
+    if (t) {
+      t.pages += n.pages;
+      t.chapters += n.chapters;
+      t.minutes += n.minutes;
+    } else incoming.set(key, { ...n });
+  }
+  for (const n of incoming.values()) {
     const e = list.find((a) => a.date === n.date && a.mangaId === n.mangaId);
     if (e) {
-      e.pages += n.pages;
-      e.chapters += n.chapters;
-      e.minutes += n.minutes;
-    } else list.push({ ...n });
+      e.pages = Math.max(e.pages, n.pages);
+      e.chapters = Math.max(e.chapters, n.chapters);
+      e.minutes = Math.max(e.minutes, n.minutes);
+    } else list.push(n);
   }
   await setMeta(KEY, JSON.stringify(list));
   listeners.forEach((fn) => fn());

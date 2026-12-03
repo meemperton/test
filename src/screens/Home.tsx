@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { browseSource, getHistory, getMangaAndChapters, listSources, type HistoryItem, type Manga, type Source } from "../api";
 import { useSettings } from "../settings";
+import { useSlow } from "../useSlow";
 import { computeStats, loadActivity, onActivityChange, today, type ActivityEntry } from "../activity";
 import { continueTarget } from "../chapters";
 import type { Nav } from "../App";
@@ -23,7 +24,8 @@ export default function Home({ nav }: { nav: Nav }) {
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const settings = useSettings();
-  const discover = useDiscover(settings.mainSourceId);
+  const discover = useDiscover(settings.mainSourceId, settings.backupSourceId);
+  const discoverSlow = useSlow(!!discover.source && discover.popular === null);
 
   useEffect(() => {
     getHistory(120)
@@ -136,8 +138,27 @@ export default function Home({ nav }: { nav: Nav }) {
               Browse {discover.source.name}
             </button>
           </div>
-          <DiscoverRow title="Popular" items={discover.popular} nav={nav} />
-          {discover.source.supportsLatest && <DiscoverRow title="Latest updates" items={discover.latest} nav={nav} />}
+          {discover.fellBackFrom && (
+            <p className="muted small notice">
+              {discover.fellBackFrom} isn't responding, so this is from {discover.source.name} (your backup source).
+            </p>
+          )}
+          {discoverSlow && <p className="muted small notice">Still waiting for {discover.source.name}… it may be slow right now.</p>}
+          {discover.error ? (
+            <div className="error-box">
+              <span>
+                Couldn't load from {discover.source.name}. {discover.error}
+              </span>
+              <button className="btn" onClick={discover.retry}>
+                Retry
+              </button>
+            </div>
+          ) : (
+            <>
+              <DiscoverRow title="Popular" items={discover.popular} nav={nav} />
+              {discover.source.supportsLatest && <DiscoverRow title="Latest updates" items={discover.latest} nav={nav} />}
+            </>
+          )}
         </>
       )}
       {!discover.source && !settings.mainSourceId && history !== null && (
@@ -199,37 +220,67 @@ function StreakCard({ stats }: { stats: ReturnType<typeof computeStats> }) {
 /** Popular and latest titles from your main source, kept for 15 minutes so Home opens instantly. */
 const discoverCache = new Map<string, { at: number; source: Source; popular: Manga[]; latest: Manga[] }>();
 
-function useDiscover(sourceId: string | null) {
-  const [state, setState] = useState<{ source: Source | null; popular: Manga[] | null; latest: Manga[] | null }>({
-    source: null,
-    popular: null,
-    latest: null,
-  });
+interface DiscoverState {
+  source: Source | null;
+  popular: Manga[] | null;
+  latest: Manga[] | null;
+  /** Set when the main source failed and the backup source was used instead. */
+  fellBackFrom: string | null;
+  error: string | null;
+}
+
+function useDiscover(mainId: string | null, backupId: string | null) {
+  const [state, setState] = useState<DiscoverState>({ source: null, popular: null, latest: null, fellBackFrom: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    if (!sourceId) return;
-    const cached = discoverCache.get(sourceId);
-    if (cached && Date.now() - cached.at < 15 * 60 * 1000) {
-      setState(cached);
+    if (!mainId) return;
+    const cached = discoverCache.get(mainId);
+    if (cached && attempt === 0 && Date.now() - cached.at < 15 * 60 * 1000) {
+      setState({ ...cached, fellBackFrom: null, error: null });
       return;
     }
     let cancelled = false;
     (async () => {
-      const source = (await listSources().catch(() => [])).find((s) => s.id === sourceId);
-      if (!source || cancelled) return;
-      setState({ source, popular: null, latest: null });
-      const [popular, latest] = await Promise.all([
-        browseSource(source.id, "POPULAR", 1).then((r) => r.mangas).catch(() => []),
-        source.supportsLatest ? browseSource(source.id, "LATEST", 1).then((r) => r.mangas).catch(() => []) : Promise.resolve([]),
-      ]);
-      if (cancelled) return;
-      discoverCache.set(sourceId, { at: Date.now(), source, popular, latest });
-      setState({ source, popular, latest });
+      const sources = await listSources().catch(() => [] as Source[]);
+      const main = sources.find((s) => s.id === mainId);
+      const backup = sources.find((s) => s.id === backupId && s.id !== mainId);
+      if (!main || cancelled) return;
+      setState({ source: main, popular: null, latest: null, fellBackFrom: null, error: null });
+
+      const load = async (src: Source) => {
+        const [popular, latest] = await Promise.all([
+          browseSource(src.id, "POPULAR", 1).then((r) => r.mangas),
+          src.supportsLatest ? browseSource(src.id, "LATEST", 1).then((r) => r.mangas).catch(() => []) : Promise.resolve([]),
+        ]);
+        return { popular, latest };
+      };
+
+      try {
+        const r = await load(main);
+        if (cancelled) return;
+        discoverCache.set(mainId, { at: Date.now(), source: main, ...r });
+        setState({ source: main, ...r, fellBackFrom: null, error: null });
+      } catch (e) {
+        // The main source failed: try the backup source before giving up.
+        if (backup) {
+          try {
+            const r = await load(backup);
+            if (!cancelled) setState({ source: backup, ...r, fellBackFrom: main.name, error: null });
+            return;
+          } catch {
+            /* fall through to the error */
+          }
+        }
+        if (!cancelled) setState({ source: main, popular: [], latest: [], fellBackFrom: null, error: (e as Error).message });
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [sourceId]);
-  return state;
+  }, [mainId, backupId, attempt]);
+
+  return { ...state, retry: () => setAttempt((a) => a + 1) };
 }
 
 function DiscoverRow({ title, items, nav }: { title: string; items: Manga[] | null; nav: Nav }) {

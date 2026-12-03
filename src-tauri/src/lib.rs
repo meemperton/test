@@ -32,12 +32,23 @@ impl Default for AppConfig {
 
 /// What the interface needs to know about the server.
 struct ServerState {
-    url: String,
+    url: Mutex<String>,
     /// Set when the bundled server could not be started.
-    error: Option<String>,
+    error: Mutex<Option<String>>,
     child: Mutex<Option<Child>>,
+    /// Where the bundled engine and Java live (None during development).
+    server_dir: Option<PathBuf>,
     data_dir: PathBuf,
     config_path: PathBuf,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EngineStatus {
+    /// False during development, when the engine isn't started by the app.
+    managed: bool,
+    running: bool,
+    exit_code: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -63,10 +74,46 @@ fn read_config(path: &Path) -> AppConfig {
 
 #[tauri::command]
 fn server_url(state: tauri::State<ServerState>) -> Result<String, String> {
-    match &state.error {
-        Some(e) => Err(e.clone()),
-        None => Ok(state.url.clone()),
+    if let Some(e) = state.error.lock().map_err(|e| e.to_string())?.clone() {
+        return Err(e);
     }
+    Ok(state.url.lock().map_err(|e| e.to_string())?.clone())
+}
+
+/// Whether the engine process is still running (it can crash, e.g. if it runs out of memory).
+#[tauri::command]
+fn engine_status(state: tauri::State<ServerState>) -> EngineStatus {
+    let mut guard = match state.child.lock() {
+        Ok(g) => g,
+        Err(_) => return EngineStatus { managed: false, running: false, exit_code: None },
+    };
+    match guard.as_mut() {
+        None => EngineStatus { managed: state.server_dir.is_some(), running: false, exit_code: None },
+        Some(child) => match child.try_wait() {
+            Ok(None) => EngineStatus { managed: true, running: true, exit_code: None },
+            Ok(Some(status)) => EngineStatus { managed: true, running: false, exit_code: status.code() },
+            Err(_) => EngineStatus { managed: true, running: false, exit_code: None },
+        },
+    }
+}
+
+/// Stops the engine if it's still running and starts it again. Returns its new address.
+#[tauri::command]
+fn restart_engine(state: tauri::State<ServerState>) -> Result<String, String> {
+    let Some(server_dir) = state.server_dir.clone() else {
+        return Err("The engine isn't managed by the app in this build.".into());
+    };
+    let mut child = state.child.lock().map_err(|e| e.to_string())?;
+    if let Some(mut old) = child.take() {
+        let _ = old.kill();
+        let _ = old.wait();
+    }
+    let config = read_config(&state.config_path);
+    let (url, new_child) = spawn_engine(&server_dir, &state.data_dir, &config)?;
+    *child = Some(new_child);
+    *state.url.lock().map_err(|e| e.to_string())? = url.clone();
+    *state.error.lock().map_err(|e| e.to_string())? = None;
+    Ok(url)
 }
 
 /// Saves the engine memory limit; it applies the next time Shiori starts.
@@ -142,17 +189,39 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
     let config = read_config(&config_path);
 
     let resource_dir = app.path().resource_dir().ok();
-    let server_dir = resource_dir.map(|d| d.join("server"));
-    let bundled = server_dir
-        .as_ref()
+    let server_dir = resource_dir
+        .map(|d| d.join("server"))
         .filter(|d| java_path(d).exists() && d.join("bin").join("Suwayomi-Server.jar").exists());
 
     // During development there is no bundled server: use one that is already running.
-    let Some(server_dir) = bundled else {
+    let Some(server_dir) = server_dir else {
         let url = std::env::var("SHIORI_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:4567".into());
-        return ServerState { url, error: None, child: Mutex::new(None), data_dir, config_path };
+        return ServerState {
+            url: Mutex::new(url),
+            error: Mutex::new(None),
+            child: Mutex::new(None),
+            server_dir: None,
+            data_dir,
+            config_path,
+        };
     };
 
+    let (url, child, error) = match spawn_engine(&server_dir, &data_dir, &config) {
+        Ok((url, child)) => (url, Some(child), None),
+        Err(e) => (String::new(), None, Some(e)),
+    };
+    ServerState {
+        url: Mutex::new(url),
+        error: Mutex::new(error),
+        child: Mutex::new(child),
+        server_dir: Some(server_dir),
+        data_dir,
+        config_path,
+    }
+}
+
+/// Starts the bundled engine on a free port. Returns its address and process.
+fn spawn_engine(server_dir: &Path, data_dir: &Path, config: &AppConfig) -> Result<(String, Child), String> {
     let port = free_port();
     let url = format!("http://127.0.0.1:{port}");
 
@@ -161,8 +230,11 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
     let temp_dir = data_dir.join("temp");
     let _ = fs::create_dir_all(&temp_dir);
 
-    // Keep the server's output in a log file for troubleshooting.
-    let (out, err) = match File::create(data_dir.join("server-output.log")) {
+    // Keep the server's output in a log file for troubleshooting, and the previous run's log
+    // too, so the cause of a crash isn't overwritten by the restart.
+    let log = data_dir.join("server-output.log");
+    let _ = fs::rename(&log, data_dir.join("server-output.previous.log"));
+    let (out, err) = match File::create(&log) {
         Ok(f) => match f.try_clone() {
             Ok(copy) => (Stdio::from(f), Stdio::from(copy)),
             Err(_) => (Stdio::from(f), Stdio::null()),
@@ -172,7 +244,7 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
 
     let cfg = "-Dsuwayomi.tachidesk.config.server";
     let mut cmd = Command::new(java_path(server_dir));
-    cmd.current_dir(&data_dir)
+    cmd.current_dir(data_dir)
         // Memory: a hard cap on the heap, a small collector that hands memory back to Windows,
         // and limits on the JIT's own memory. Together they keep the engine light next to games.
         .arg(format!("-Xmx{}m", config.memory_limit_mb))
@@ -184,6 +256,8 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
         .arg("-XX:ReservedCodeCacheSize=96m")
         .arg("-XX:TieredStopAtLevel=1")
         .arg("-Xss512k")
+        // If it runs out of memory, exit (the app offers a restart) instead of limping on.
+        .arg("-XX:+ExitOnOutOfMemoryError")
         .arg(format!("-Djava.io.tmpdir={}", temp_dir.display()))
         .arg(format!("{cfg}.rootDir={}", data_dir.display()))
         .arg(format!("{cfg}.ip=127.0.0.1"))
@@ -204,20 +278,10 @@ fn start_server(app: &tauri::AppHandle) -> ServerState {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    match cmd.spawn() {
-        Ok(child) => {
-            #[cfg(windows)]
-            windows_job::kill_with_parent(&child);
-            ServerState { url, error: None, child: Mutex::new(Some(child)), data_dir, config_path }
-        }
-        Err(e) => ServerState {
-            url,
-            error: Some(format!("Couldn't start the manga engine: {e}")),
-            child: Mutex::new(None),
-            data_dir,
-            config_path,
-        },
-    }
+    let child = cmd.spawn().map_err(|e| format!("Couldn't start the manga engine: {e}"))?;
+    #[cfg(windows)]
+    windows_job::kill_with_parent(&child);
+    Ok((url, child))
 }
 
 /// Memory the engine process is using (Windows: its private working set).
@@ -290,7 +354,7 @@ pub fn run() {
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![server_url, set_memory_limit, storage_info])
+        .invoke_handler(tauri::generate_handler![server_url, engine_status, restart_engine, set_memory_limit, storage_info])
         .build(tauri::generate_context!())
         .expect("error while starting Shiori")
         .run(|app, event| {

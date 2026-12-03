@@ -76,22 +76,86 @@ export function serverAsset(path: string | null | undefined): string | undefined
   return baseUrl + path;
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** "engine": the engine is unreachable · "timeout": we gave up waiting · "source": the source or request failed. */
+  constructor(
+    message: string,
+    readonly kind: "engine" | "timeout" | "source" = "source",
+  ) {
+    super(message);
+  }
+}
 
-export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+/* ---------- Is the engine reachable? (for the "reconnecting" banner) ---------- */
+
+let engineUp = true;
+const engineListeners = new Set<(up: boolean) => void>();
+
+export function isEngineUp(): boolean {
+  return engineUp;
+}
+
+export function onEngineStatus(fn: (up: boolean) => void): () => void {
+  engineListeners.add(fn);
+  return () => engineListeners.delete(fn);
+}
+
+function setEngineUp(up: boolean) {
+  if (up === engineUp) return;
+  engineUp = up;
+  engineListeners.forEach((fn) => fn(up));
+  if (up) flushPendingProgress();
+}
+
+/* ---------- Requests ---------- */
+
+/** Requests that go out to a source's website can be slow; others are answered by the engine itself. */
+const SLOW_REQUEST = /fetch[A-Z]|updateExtension|updateLibrary|addExtensionStore|createBackup|restoreBackup/;
+const SOURCE_TIMEOUT_MS = 45_000;
+const ENGINE_TIMEOUT_MS = 20_000;
+const MALFORMED = /validation error|FieldUndefined|WrongType|UnknownType|UnknownArgument|MissingFieldArgument|SubselectionRequired/i;
+
+/** Turns engine and website errors into something a person can act on. */
+export function humanizeError(raw: string): string {
+  if (MALFORMED.test(raw)) return raw; // a bug in the app: keep the details
+  const msg = raw.replace(/Exception while fetching data \([^)]*\) : /g, "").trim();
+  if (/timeout|timed out/i.test(msg)) return "The source took too long to respond. Try again in a moment.";
+  if (/UnknownHost|No such host|Unable to resolve|ConnectException|failed to connect|Network is unreachable/i.test(msg))
+    return "Couldn't reach the source's website. Check your internet connection.";
+  if (/\b403\b|cloudflare|cf_clearance|challenge/i.test(msg))
+    return "The source's website blocked the request (Cloudflare protection). Try again later.";
+  if (/\b404\b/.test(msg)) return "The source couldn't find this. It may have moved; refreshing the series can help.";
+  if (/\b5\d\d\b/.test(msg)) return "The source's website is having problems right now. Try again later.";
+  if (/Collection is empty|declared as a non null type|Source not found|No source/i.test(msg))
+    return "This isn't available. The source may not be installed, or may need an update.";
+  return msg || "Something went wrong.";
+}
+
+export async function gql<T>(query: string, variables: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
+  const ms = timeoutMs ?? (SLOW_REQUEST.test(query) ? SOURCE_TIMEOUT_MS : ENGINE_TIMEOUT_MS);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/api/graphql`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, variables }),
+      signal: ctrl.signal,
     });
   } catch {
-    throw new ApiError("Can't reach the manga engine. It may still be starting.");
+    if (ctrl.signal.aborted) throw new ApiError("This is taking too long. The source may be slow or down; try again.", "timeout");
+    setEngineUp(false);
+    throw new ApiError("Can't reach the manga engine.", "engine");
+  } finally {
+    clearTimeout(timer);
   }
+  setEngineUp(true);
   const body = await res.json().catch(() => null);
   if (!res.ok && !body) throw new ApiError(`The manga engine answered with an error (${res.status}).`);
-  if (body?.errors?.length) throw new ApiError(body.errors.map((e: { message: string }) => e.message).join("\n"));
+  if (body?.errors?.length) {
+    throw new ApiError(humanizeError(body.errors.map((e: { message: string }) => e.message).join("\n")));
+  }
   return body.data as T;
 }
 
@@ -228,13 +292,66 @@ export async function fetchChapterPages(chapterId: number): Promise<string[]> {
   return d.fetchChapterPages.pages;
 }
 
-export async function saveProgress(chapterId: number, lastPageRead: number, isRead: boolean): Promise<void> {
-  await gql(
+function sendProgress(chapterId: number, lastPageRead: number, isRead: boolean) {
+  return gql(
     `mutation($id: Int!, $patch: UpdateChapterPatchInput!) {
        updateChapter(input: { id: $id, patch: $patch }) { chapter { id } }
      }`,
     { id: chapterId, patch: isRead ? { lastPageRead, isRead: true } : { lastPageRead } },
   );
+}
+
+/* Reading progress that couldn't be saved (engine unreachable) waits here and is sent later. */
+const PENDING_KEY = "shiori.pendingProgress";
+type PendingProgress = Record<string, { lastPageRead: number; isRead: boolean }>;
+
+function readPending(): PendingProgress {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function writePending(p: PendingProgress) {
+  try {
+    if (Object.keys(p).length) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export async function saveProgress(chapterId: number, lastPageRead: number, isRead: boolean): Promise<void> {
+  try {
+    await sendProgress(chapterId, lastPageRead, isRead);
+    const p = readPending();
+    if (p[chapterId]) {
+      delete p[chapterId];
+      writePending(p);
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.kind !== "source") {
+      const p = readPending();
+      p[chapterId] = { lastPageRead, isRead: isRead || !!p[chapterId]?.isRead };
+      writePending(p);
+    }
+    throw e;
+  }
+}
+
+/** Sends any progress saved while the engine was unreachable. */
+export async function flushPendingProgress(): Promise<void> {
+  const p = readPending();
+  for (const [id, v] of Object.entries(p)) {
+    try {
+      await sendProgress(Number(id), v.lastPageRead, v.isRead);
+      delete p[id];
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.kind !== "source") break; // still unreachable: try again later
+      delete p[id]; // the chapter no longer exists
+    }
+  }
+  writePending(p);
 }
 
 /* ---------- Library ---------- */
@@ -589,4 +706,37 @@ export async function setPageOffset(chapterId: number, offset: number): Promise<
      }`,
     { id: chapterId, key: OFFSET_KEY, value: offset.toFixed(3) },
   );
+}
+
+/* ---------- Engine health ---------- */
+
+export interface EngineStatus {
+  managed: boolean;
+  running: boolean;
+  exitCode: number | null;
+}
+
+/** Whether the engine process is still running (null when not in the desktop app). */
+export async function getEngineStatus(): Promise<EngineStatus | null> {
+  try {
+    return await invoke<EngineStatus>("engine_status");
+  } catch {
+    return null;
+  }
+}
+
+/** Restarts the engine and waits until it answers again. */
+export async function restartEngine(): Promise<void> {
+  baseUrl = await invoke<string>("restart_engine");
+  await waitForServer(180_000);
+}
+
+/** A cheap request to check the engine is answering. */
+export async function pingEngine(): Promise<boolean> {
+  try {
+    await gql("query { aboutServer { version } }", {}, 5_000);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -13,6 +13,7 @@ import { getSettings, useSettings } from "../settings";
 import Icon from "../components/Icon";
 import MangaCard from "../components/MangaCard";
 import { GridSkeleton } from "../components/Skeleton";
+import { useSlow } from "../useSlow";
 import FilterPanel, { countActive, toFilterChanges, type FilterValues } from "../components/FilterPanel";
 
 type Mode = "POPULAR" | "LATEST" | "SEARCH";
@@ -164,6 +165,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
     setActive(q || hasFilters ? { mode: "SEARCH", query: q, filters: filterValues } : { mode: "POPULAR", query: "", filters: {} });
   };
 
+  const slow = useSlow(loading && results.length === 0);
   const activeFilterCount = useMemo(() => (filters ? countActive(filters, filterValues) : 0), [filters, filterValues]);
 
   if (sources && sources.length === 0) {
@@ -257,6 +259,7 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
         </p>
       )}
 
+      {slow && <p className="muted small notice">Still waiting for {source?.name ?? "the source"}… it may be slow right now.</p>}
       {loading && results.length === 0 && <GridSkeleton count={12} />}
       <div className="grid">
         {results.map((m, i) => (

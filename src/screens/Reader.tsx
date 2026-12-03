@@ -15,6 +15,8 @@ import { recordActivity } from "../activity";
 import { dedupeChapters, oldestFirst } from "../chapters";
 import { getSettings, isWebtoon, READER_MODES, updateSettings, useSettings, type ReaderMode } from "../settings";
 import Icon from "../components/Icon";
+import PageImage from "../components/PageImage";
+import { useSlow } from "../useSlow";
 
 interface Segment {
   chapter: Chapter;
@@ -227,13 +229,14 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       // Continuous scroll: also return to how far down a tall page you were, once it has its height.
       const offset = pendingOffset.current;
       pendingOffset.current = 0;
-      if (mode === "continuous" && offset > 0 && el instanceof HTMLImageElement) {
+      const img = el.querySelector("img");
+      if (mode === "continuous" && offset > 0 && img) {
         const expected = el.offsetTop;
         const apply = () => {
           if (Math.abs(root.scrollTop - expected) < 4) root.scrollTo({ top: el.offsetTop + offset * el.offsetHeight, behavior: "instant" as ScrollBehavior });
         };
-        if (el.complete && el.naturalHeight) apply();
-        else el.addEventListener("load", apply, { once: true });
+        if (img.complete && img.naturalHeight) apply();
+        else img.addEventListener("load", apply, { once: true });
       }
     }
   }, [segments, mode, paged]);
@@ -566,6 +569,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     [],
   );
 
+  const slowLoading = useSlow(!segment && !error);
   const zoomed = zoom > 1;
   const pageStyle = zoomed ? ({ "--zoom": zoom } as React.CSSProperties) : undefined;
 
@@ -705,6 +709,23 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       {!segment && !error && (
         <div className="reader-center">
           <div className="spinner" />
+          {slowLoading && <p className="muted small">Still waiting for the source… it may be slow right now.</p>}
+        </div>
+      )}
+      {segment && total === 0 && (
+        <div className="reader-center">
+          <p>This chapter has no pages to show.</p>
+          <p className="muted small">Some sources only link to the official site for certain chapters.</p>
+          <div className="row">
+            <button className="btn" onClick={nav.back}>
+              Go back
+            </button>
+            {nextChapter && (
+              <button className="btn primary" onClick={() => goToChapter(nextChapter)}>
+                Next chapter
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -724,17 +745,9 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
                 </div>
               )}
               {s.pages.map((p, i) => (
-                <img
-                  key={p}
-                  data-ch={s.chapter.id}
-                  data-page={i}
-                  src={serverAsset(p)}
-                  alt={`Page ${i + 1}`}
-                  className="strip-page"
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                />
+                <div key={p} className="strip-frame" data-ch={s.chapter.id} data-page={i}>
+                  <PageImage src={p} index={i} className="strip-page" />
+                </div>
               ))}
             </section>
           ))}
@@ -752,13 +765,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
         <div className={`snap ${zoomed ? "no-snap" : ""}`} ref={scroller} onDoubleClick={onDoubleClick}>
           {segment.pages.map((p, i) => (
             <div key={p} className="snap-page zoom-box" data-ch={segment.chapter.id} data-page={i} style={pageStyle}>
-              <img
-                src={serverAsset(p)}
-                alt={`Page ${i + 1}`}
-                draggable={false}
-                decoding="async"
-                loading={Math.abs(i - pos.page) < 4 ? "eager" : "lazy"}
-              />
+              <PageImage src={p} index={i} className="snap-img" eager={Math.abs(i - pos.page) < 4} />
             </div>
           ))}
           <div ref={endPanel} className="snap-end">
@@ -785,15 +792,9 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
         <div className="paged zoom-box" onClick={onPagedClick} onDoubleClick={onDoubleClick} style={pageStyle}>
           <div className={`spread ${mode === "rtl" ? "rtl" : ""} ${double ? "double" : ""}`}>
             {[pos.page, ...(double && pos.page + 1 < total ? [pos.page + 1] : [])].map((i) => (
-              <img
-                key={segment.pages[i]}
-                data-ch={segment.chapter.id}
-                data-page={i}
-                src={serverAsset(segment.pages[i])}
-                alt={`Page ${i + 1}`}
-                className="paged-page"
-                draggable={false}
-              />
+              <div key={segment.pages[i]} className="paged-frame" data-ch={segment.chapter.id} data-page={i}>
+                <PageImage src={segment.pages[i]} index={i} className="paged-page" eager />
+              </div>
             ))}
           </div>
           {[1, 2, 3].map(
