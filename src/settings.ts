@@ -15,7 +15,6 @@ export interface Settings {
   mainSourceId: string | null;
   backupSourceId: string | null;
   showNsfw: boolean;
-  theme: string;
   incognito: boolean;
   checkUpdatesOnLaunch: boolean;
   /** Hide the sidebar until the mouse touches the left edge, like Arc. */
@@ -38,6 +37,8 @@ export interface Settings {
   dimLevel: number; // 0–80 (%)
   /** Dim and warm the pages for reading at night. */
   nightMode: boolean;
+  /** Reader controls: solid strips above and below the page, or hidden until you reach an edge. */
+  readerControls: "bars" | "hidden";
 
   // Chapters
   chapterSort: "desc" | "asc";
@@ -49,7 +50,6 @@ const DEFAULTS: Settings = {
   mainSourceId: null,
   backupSourceId: null,
   showNsfw: false,
-  theme: "sunset",
   incognito: false,
   checkUpdatesOnLaunch: true,
   sidebarAutoHide: false,
@@ -64,6 +64,7 @@ const DEFAULTS: Settings = {
   extraDim: false,
   dimLevel: 20,
   nightMode: false,
+  readerControls: "bars",
   chapterSort: "desc",
   skipDuplicates: false,
   skipRead: false,

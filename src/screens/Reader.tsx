@@ -461,7 +461,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     if (el) drag.current = { el, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
   };
   const onMouseMove = (e: React.MouseEvent<HTMLElement>) => {
-    poke();
+    poke(e.clientY);
     const d = drag.current;
     if (!d) return;
     d.el.scrollLeft = d.left - (e.clientX - d.x);
@@ -469,15 +469,25 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
   };
   const endDrag = () => (drag.current = null);
 
-  // Menus appear when you move the mouse and fade away while you read.
-  const poke = () => {
+  // "Hidden until needed": controls appear when the mouse reaches the top or bottom edge.
+  // ("Bars outside the page" keeps them visible all the time, beside the page.)
+  const EDGE = 72;
+  const poke = (y?: number) => {
     lastInteraction.current = Date.now();
-    setShowUi(true);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setShowUi(false), 2500);
+    if (getSettings().readerControls !== "hidden" || y === undefined) return;
+    const nearEdge = y < EDGE || y > window.innerHeight - EDGE;
+    if (nearEdge) {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      setShowUi(true);
+    } else if (!hideTimer.current) {
+      hideTimer.current = setTimeout(() => {
+        hideTimer.current = null;
+        setShowUi(false);
+      }, 900);
+    }
   };
   useEffect(() => {
-    poke();
+    setShowUi(false);
     return () => {
       if (hideTimer.current) clearTimeout(hideTimer.current);
     };
@@ -532,13 +542,15 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
 
   return (
     <div
-      className={`reader mode-${mode} bg-${settings.readerBackground} ${showUi || panelOpen ? "ui-on" : "ui-off"} ${zoomed ? "zoomed" : ""} ${settings.nightMode ? "night" : ""}`}
+      className={`reader mode-${mode} controls-${settings.readerControls} bg-${settings.readerBackground} ${
+        settings.readerControls === "bars" || showUi || panelOpen ? "ui-on" : "ui-off"
+      } ${zoomed ? "zoomed" : ""} ${settings.nightMode ? "night" : ""}`}
       onMouseMove={onMouseMove}
       onMouseDown={onMouseDown}
       onMouseUp={endDrag}
       onMouseLeave={endDrag}
     >
-      <div className="reader-top glass-dark">
+      <div className="reader-top">
         <button className="icon-btn" onClick={nav.back} title="Back (Esc)" aria-label="Back">
           <Icon name="back" />
         </button>
@@ -592,7 +604,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       <AnimatePresence>
         {panelOpen && (
           <motion.div
-            className="reader-panel glass-dark"
+            className="reader-panel"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }}
@@ -634,6 +646,15 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
               aria-label="Dim"
               onChange={(e) => updateSettings({ extraDim: true, dimLevel: Number(e.target.value) })}
             />
+            <div className="panel-label">Controls</div>
+            <div className="segmented">
+              <button className={settings.readerControls === "bars" ? "active" : ""} onClick={() => updateSettings({ readerControls: "bars" })}>
+                Bars
+              </button>
+              <button className={settings.readerControls === "hidden" ? "active" : ""} onClick={() => updateSettings({ readerControls: "hidden" })}>
+                Hidden
+              </button>
+            </div>
             <label className="panel-check">
               <input type="checkbox" checked={settings.clickZones} onChange={(e) => updateSettings({ clickZones: e.target.checked })} />
               Click left/right to turn pages
@@ -643,6 +664,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
         )}
       </AnimatePresence>
 
+      <div className="reader-stage">
       {error && (
         <div className="reader-center">
           <div className="error-box">{error}</div>
@@ -712,7 +734,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
           ))}
           <div ref={endPanel} className="snap-end">
             {nextChapter ? (
-              <div className={`next-card glass-dark ${advancing ? "advancing" : ""}`}>
+              <div className={`next-card ${advancing ? "advancing" : ""}`}>
                 <div className="muted small">Finished {current?.name}</div>
                 <div className="next-name">Up next · {nextChapter.name}</div>
                 <div className="next-bar">
@@ -721,7 +743,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
                 <div className="muted small">Keep scrolling to continue</div>
               </div>
             ) : (
-              <div className="next-card glass-dark">
+              <div className="next-card">
                 <div className="next-name">You're all caught up</div>
                 <div className="muted small">This is the latest chapter.</div>
               </div>
@@ -754,9 +776,16 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       {settings.extraDim && settings.dimLevel > 0 && (
         <div className="dim-overlay" style={{ opacity: settings.dimLevel / 100 }} aria-hidden="true" />
       )}
+      </div>
+
+      {settings.readerControls === "hidden" && total > 0 && (
+        <div className="hairline" aria-hidden="true">
+          <div className="hairline-fill" style={{ width: `${((pos.page + 1) / total) * 100}%` }} />
+        </div>
+      )}
 
       {segment && (
-        <div className="reader-bottom glass-dark">
+        <div className="reader-bottom">
           <button
             className="chapter-btn"
             disabled={!prevChapter}
@@ -783,12 +812,6 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
               onChange={(e) => jumpTo(Number(e.target.value))}
             />
           )}
-          <button className="icon-btn" onClick={() => step(-1)} title="Previous page" aria-label="Previous page">
-            <Icon name="up" />
-          </button>
-          <button className="icon-btn" onClick={() => step(1)} title="Next page" aria-label="Next page">
-            <Icon name="down" />
-          </button>
           <button
             className="chapter-btn next"
             disabled={!nextChapter}

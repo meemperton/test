@@ -60,25 +60,11 @@ export default function History({ nav }: { nav: Nav }) {
         </div>
       </header>
 
-      {stats && (
-        <div className="stat-tiles">
-          <div className="card stat">
-            <div className="big-number">{stats.currentStreak}</div>
-            <div className="muted small">day streak</div>
-          </div>
-          <div className="card stat">
-            <div className="big-number">{stats.bestStreak}</div>
-            <div className="muted small">best streak</div>
-          </div>
-          <div className="card stat">
-            <div className="big-number">{stats.totalChapters}</div>
-            <div className="muted small">chapters read</div>
-          </div>
-          <div className="card stat">
-            <div className="big-number">{Math.round(stats.totalMinutes / 60)}h</div>
-            <div className="muted small">reading time</div>
-          </div>
-        </div>
+      {stats && stats.totalChapters > 0 && (
+        <p className="muted summary-line">
+          <Icon name="flame" size={14} fill /> {stats.currentStreak}-day streak · best {stats.bestStreak} · {stats.totalChapters}{" "}
+          chapters · {Math.round(stats.totalMinutes / 60)}h read
+        </p>
       )}
 
       {error && <div className="error-box">{error}</div>}

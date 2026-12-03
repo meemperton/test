@@ -116,7 +116,6 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
 
   return (
     <div className="manga-page">
-      {cover && <div className="manga-backdrop" style={{ backgroundImage: `url("${cover}")` }} />}
       <div className="page">
         <header className="page-header">
           <button className="btn ghost" onClick={nav.back}>
@@ -160,21 +159,21 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
               </p>
               <div className="row actions">
                 {target && (
-                  <button className="btn primary big" onClick={() => open(target.chapter)}>
+                  <button className="btn primary" onClick={() => open(target.chapter)}>
                     <Icon name="play" size={15} fill /> {target.resumed ? "Continue" : "Start reading"} ·{" "}
                     {target.chapter.name}
                   </button>
                 )}
                 <button
-                  className={`btn big heart ${manga.inLibrary ? "on" : ""}`}
+                  className={`btn heart ${manga.inLibrary ? "on" : ""}`}
                   onClick={toggleLibrary}
                   disabled={libBusy}
-                  title={manga.inLibrary ? "Remove from library" : "Add to library"}
+                  aria-pressed={!!manga.inLibrary}
                 >
-                  <Icon name="heart" size={17} fill={!!manga.inLibrary} /> {manga.inLibrary ? "In library" : "Add to library"}
+                  <Icon name="heart" size={16} fill={!!manga.inLibrary} /> {manga.inLibrary ? "In library" : "Add to library"}
                 </button>
-                <button className="btn big" onClick={() => setPicking(true)} title="Choose categories">
-                  <Icon name="folder" size={16} /> Categories
+                <button className="icon-btn bordered" onClick={() => setPicking(true)} title="Categories" aria-label="Categories">
+                  <Icon name="folder" size={16} />
                 </button>
               </div>
               {manga.genre && manga.genre.length > 0 && (

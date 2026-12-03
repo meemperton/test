@@ -9,7 +9,7 @@ import {
   type Source,
 } from "../api";
 import type { Nav } from "../App";
-import { getSettings, updateSettings, useSettings } from "../settings";
+import { getSettings, useSettings } from "../settings";
 import Icon from "../components/Icon";
 import MangaCard from "../components/MangaCard";
 import { GridSkeleton } from "../components/Skeleton";
@@ -65,7 +65,6 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
   }, [sources, settings.mainSourceId, sourceId]);
 
   const source = sources?.find((s) => s.id === sourceId);
-  const mainSource = sources?.find((s) => s.id === settings.mainSourceId);
   const backupSource = sources?.find((s) => s.id === settings.backupSourceId && s.id !== sourceId);
 
   // Load the source's filters (genres, sort…) when the source changes.
@@ -212,33 +211,25 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
       </div>
 
       <div className="row source-row-picker">
-        <div className="chips">
-          {mainSource && (
-            <button className={`chip ${sourceId === mainSource.id ? "include" : ""}`} onClick={() => setSourceId(mainSource.id)}>
-              {mainSource.name} <span className="muted small">main</span>
-            </button>
-          )}
-          {settings.backupSourceId && sources?.find((s) => s.id === settings.backupSourceId) && (
-            <button
-              className={`chip ${sourceId === settings.backupSourceId ? "include" : ""}`}
-              onClick={() => setSourceId(settings.backupSourceId)}
-            >
-              {sources.find((s) => s.id === settings.backupSourceId)!.name} <span className="muted small">backup</span>
-            </button>
-          )}
-        </div>
-        <span className="grow" />
-        <select className="input" value={sourceId ?? ""} onChange={(e) => setSourceId(e.target.value)}>
+        <select className="input source-select" value={sourceId ?? ""} onChange={(e) => setSourceId(e.target.value)} aria-label="Source">
           {sources?.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.name} ({s.lang})
+              {s.name}
+              {s.id === settings.mainSourceId ? " · main" : s.id === settings.backupSourceId ? " · backup" : ` (${s.lang})`}
             </option>
           ))}
         </select>
-        {source && source.id !== settings.mainSourceId && (
-          <button className="btn ghost" onClick={() => updateSettings({ mainSourceId: source.id })}>
-            Make main
-          </button>
+        {active.mode !== "SEARCH" && (
+          <div className="segmented">
+            <button className={active.mode === "POPULAR" ? "active" : ""} onClick={() => setActive({ mode: "POPULAR", query: "", filters: {} })}>
+              Popular
+            </button>
+            {source?.supportsLatest && (
+              <button className={active.mode === "LATEST" ? "active" : ""} onClick={() => setActive({ mode: "LATEST", query: "", filters: {} })}>
+                Latest
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -259,20 +250,6 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
         </>
       )}
 
-      {active.mode !== "SEARCH" && (
-        <div className="row">
-          <div className="segmented">
-            <button className={active.mode === "POPULAR" ? "active" : ""} onClick={() => setActive({ mode: "POPULAR", query: "", filters: {} })}>
-              Popular
-            </button>
-            {source?.supportsLatest && (
-              <button className={active.mode === "LATEST" ? "active" : ""} onClick={() => setActive({ mode: "LATEST", query: "", filters: {} })}>
-                Latest
-              </button>
-            )}
-          </div>
-        </div>
-      )}
       {active.mode === "SEARCH" && (
         <p className="muted">
           {active.query ? `Results for “${active.query}”` : "Filtered results"}

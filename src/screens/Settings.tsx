@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { THEMES } from "../theme";
 import {
   clearImageCache,
   createBackup,
@@ -149,35 +148,6 @@ function GeneralSection() {
   return (
     <>
     <section className="card">
-      <h3>Theme</h3>
-      <div className="theme-grid" role="radiogroup" aria-label="Theme">
-        {THEMES.map((t) => (
-          <button
-            key={t.id}
-            role="radio"
-            aria-checked={settings.theme === t.id}
-            className={`theme-swatch ${settings.theme === t.id ? "active" : ""}`}
-            onClick={() => updateSettings({ theme: t.id })}
-          >
-            <span
-              className="swatch-art"
-              style={{
-                background: `radial-gradient(circle at 25% 30%, ${t.blobs[0]}, transparent 60%),
-                  radial-gradient(circle at 80% 70%, ${t.blobs[1]}, transparent 55%),
-                  radial-gradient(circle at 60% 10%, ${t.blobs[2]}, transparent 50%),
-                  linear-gradient(135deg, ${t.base[0]}, ${t.base[1]})`,
-              }}
-            >
-              <span className="swatch-dot" style={{ background: t.accent }} />
-            </span>
-            <span className="swatch-name">
-              {settings.theme === t.id && <Icon name="check" size={14} />} {t.name}
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-    <section className="card">
       <h3>Behaviour</h3>
       <Toggle
         label="Incognito mode"
@@ -316,6 +286,16 @@ function ReaderSection() {
 
       <section className="card">
         <h3>Display</h3>
+        <Choice
+          label="Reader controls"
+          desc="Strips above and below the page, or hidden until you move the mouse to the top or bottom edge."
+          value={settings.readerControls}
+          options={[
+            { id: "bars", name: "Bars outside the page" },
+            { id: "hidden", name: "Hidden until needed" },
+          ]}
+          onChange={(v) => set({ readerControls: v })}
+        />
         <Toggle
           label="Separate mode for webtoons"
           desc="Titles tagged Manhwa, Webtoon or Long Strip open in their own mode."

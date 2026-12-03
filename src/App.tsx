@@ -3,8 +3,6 @@ import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react
 import { initServerUrl, waitForServer } from "./api";
 import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
 import { checkUpdates, useUpdateCount } from "./updates";
-import { applyTheme, themeById } from "./theme";
-import Backdrop from "./components/Backdrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { loadActivity } from "./activity";
 import Icon from "./components/Icon";
@@ -41,14 +39,6 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 
 type Boot = { state: "starting"; secs: number } | { state: "ready" } | { state: "failed"; message: string };
 
-// Show the last theme straight away, before the engine (which stores settings) is up.
-const CACHED_THEME = "shiori.theme";
-try {
-  applyTheme(themeById(localStorage.getItem(CACHED_THEME) ?? undefined));
-} catch {
-  applyTheme(themeById(undefined));
-}
-
 /** Gentle spring used across the app. */
 export const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
 
@@ -64,14 +54,6 @@ export default function App() {
   const narrow = useNarrow();
   const collapsed = settings.sidebarAutoHide || narrow;
 
-  useEffect(() => {
-    applyTheme(themeById(settings.theme));
-    try {
-      localStorage.setItem(CACHED_THEME, settings.theme);
-    } catch {
-      /* fine: the theme just won't show before the engine starts */
-    }
-  }, [settings.theme]);
 
   const start = () => {
     setBoot({ state: "starting", secs: 0 });
@@ -114,8 +96,6 @@ export default function App() {
 
   if (boot.state !== "ready") {
     return (
-      <>
-      <Backdrop />
       <div className="boot">
         <img className="boot-icon" src="/icon.png" alt="" />
         <div className="boot-name">Shiori</div>
@@ -134,7 +114,6 @@ export default function App() {
           </>
         )}
       </div>
-      </>
     );
   }
 
@@ -149,7 +128,6 @@ export default function App() {
   const tab = stack[0].name as Tab;
   return (
     <MotionConfig reducedMotion="user" transition={spring}>
-      <Backdrop />
       <div className="shell">
         <motion.nav
           className={`sidebar ${collapsed ? "" : "labels"}`}
@@ -198,7 +176,6 @@ export default function App() {
                 {tab === t.id && <motion.span layoutId="tab-highlight" className="tab-highlight" />}
                 <Icon name={t.icon} />
                 <span className="tab-label">{t.label}</span>
-                {t.id === "search" && <kbd>Ctrl K</kbd>}
                 {t.id === "settings" && updateCount > 0 && (
                   <span className="tab-badge" title={`${updateCount} source updates`}>
                     {updateCount}
@@ -224,10 +201,10 @@ export default function App() {
             <motion.div
               className="panel-scroll"
               key={`${stack.length}-${route.name}-${"mangaId" in route ? route.mangaId : ""}`}
-              initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.12 } }}
-              transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
+              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
             >
               <ErrorBoundary onReset={() => nav.tab("home")} resetKey={`${stack.length}-${route.name}`}>
               {route.name === "home" && <Home nav={nav} />}

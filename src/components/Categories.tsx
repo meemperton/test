@@ -23,7 +23,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   return (
     <div className="dialog-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <motion.div
-        className="dialog glass"
+        className="dialog"
         role="dialog"
         aria-label={title}
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
