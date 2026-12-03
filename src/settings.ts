@@ -36,6 +36,8 @@ export interface Settings {
   keepAwake: boolean;
   extraDim: boolean;
   dimLevel: number; // 0–80 (%)
+  /** Dim and warm the pages for reading at night. */
+  nightMode: boolean;
 
   // Chapters
   chapterSort: "desc" | "asc";
@@ -61,6 +63,7 @@ const DEFAULTS: Settings = {
   keepAwake: true,
   extraDim: false,
   dimLevel: 20,
+  nightMode: false,
   chapterSort: "desc",
   skipDuplicates: false,
   skipRead: false,

@@ -5,6 +5,7 @@ import { getSettings, loadSettings, updateSettings, useSettings } from "./settin
 import { checkUpdates, useUpdateCount } from "./updates";
 import { applyTheme, themeById } from "./theme";
 import Backdrop from "./components/Backdrop";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { loadActivity } from "./activity";
 import Icon from "./components/Icon";
 import Home from "./screens/Home";
@@ -138,7 +139,11 @@ export default function App() {
   }
 
   if (route.name === "reader") {
-    return <Reader key={route.chapterId} mangaId={route.mangaId} chapterId={route.chapterId} nav={nav} />;
+    return (
+      <ErrorBoundary onReset={nav.back} resetKey={`reader-${route.chapterId}`}>
+        <Reader key={route.chapterId} mangaId={route.mangaId} chapterId={route.chapterId} nav={nav} />
+      </ErrorBoundary>
+    );
   }
 
   const tab = stack[0].name as Tab;
@@ -224,12 +229,14 @@ export default function App() {
               exit={{ opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.12 } }}
               transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
             >
+              <ErrorBoundary onReset={() => nav.tab("home")} resetKey={`${stack.length}-${route.name}`}>
               {route.name === "home" && <Home nav={nav} />}
               {route.name === "search" && <Search nav={nav} initialQuery={route.query} />}
               {route.name === "library" && <Library nav={nav} />}
               {route.name === "history" && <History nav={nav} />}
               {route.name === "settings" && <Settings />}
               {route.name === "manga" && <MangaView mangaId={route.mangaId} nav={nav} />}
+              </ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </main>

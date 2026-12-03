@@ -152,6 +152,25 @@ try {
     const history = await api.getHistory(50);
     expect("history restored", history.some((h) => h.manga.id === series.id), `${history.length} history items`);
 
+    // Categories: create, rename, reorder, assign, delete.
+    await check("create category", () => api.createCategory("Smoke new"), true);
+    let cats2 = await api.getCategories();
+    const created = cats2.find((c) => c.name === "Smoke new");
+    expect("category created", !!created, cats2.map((c) => c.name).join(", "));
+    if (created) {
+      await check("rename category", () => api.renameCategory(created.id, "Smoke renamed"), true);
+      await check("move category", () => api.moveCategory(created.id, 1), true);
+      cats2 = await api.getCategories();
+      expect("category renamed and moved first", cats2[0]?.name === "Smoke renamed", cats2.map((c) => c.name).join(", "));
+      await check("assign categories", () => api.setMangaCategories(series.id, [created.id]), true);
+      expect("series in new category only", JSON.stringify(await api.getMangaCategoryIds(series.id)) === JSON.stringify([created.id]));
+      await check("delete category", () => api.deleteCategory(created.id), true);
+    }
+
+    // Position within a tall page.
+    await check("save page offset", () => api.setPageOffset(byName["Chapter 3"].id, 0.42), true);
+    expect("page offset restored", Math.abs((await api.getPageOffset(byName["Chapter 3"].id)) - 0.42) < 0.001);
+
     // Library toggling and read state round-trip.
     await check("remove from library", () => api.setInLibrary(series.id, false), true);
     await check("add to library", () => api.setInLibrary(series.id, true), true);

@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fetchChapterPages, getMangaAndChapters, saveProgress, serverAsset, type Chapter } from "../api";
+import {
+  fetchChapterPages,
+  getMangaAndChapters,
+  getPageOffset,
+  saveProgress,
+  serverAsset,
+  setPageOffset,
+  type Chapter,
+} from "../api";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { AnimatePresence, motion } from "motion/react";
 import type { Nav } from "../App";
 import { recordActivity } from "../activity";
 import { dedupeChapters, oldestFirst } from "../chapters";
@@ -35,6 +45,10 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
   const [showUi, setShowUi] = useState(true);
   const [advancing, setAdvancing] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  /** How far down the saved page to restore (continuous scroll, for tall pages). */
+  const pendingOffset = useRef(0);
 
   const scroller = useRef<HTMLDivElement>(null);
   const pageCache = useRef(new Map<number, Promise<string[]>>());
@@ -75,9 +89,14 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
         setChapters(ordered);
         const start = ordered.find((c) => c.id === chapterId);
         if (!start) throw new Error("Chapter not found.");
-        const pages = await loadPages(start.id);
+        const resuming = !start.isRead && start.lastPageRead >= 0;
+        const [pages, offset] = await Promise.all([
+          loadPages(start.id),
+          resuming ? getPageOffset(start.id).catch(() => 0) : Promise.resolve(0),
+        ]);
         if (cancelled) return;
         const page = !start.isRead && start.lastPageRead > 0 ? Math.min(start.lastPageRead, pages.length - 1) : 0;
+        pendingOffset.current = offset;
         pendingScroll.current = { chapterId: start.id, page };
         setSegments([{ chapter: start, pages }]);
         setPos({ chapterId: start.id, page });
@@ -205,8 +224,41 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     if (el) {
       root.scrollTo({ top: el.offsetTop, behavior: "instant" as ScrollBehavior });
       pendingScroll.current = null;
+      // Continuous scroll: also return to how far down a tall page you were, once it has its height.
+      const offset = pendingOffset.current;
+      pendingOffset.current = 0;
+      if (mode === "continuous" && offset > 0 && el instanceof HTMLImageElement) {
+        const expected = el.offsetTop;
+        const apply = () => {
+          if (Math.abs(root.scrollTop - expected) < 4) root.scrollTo({ top: el.offsetTop + offset * el.offsetHeight, behavior: "instant" as ScrollBehavior });
+        };
+        if (el.complete && el.naturalHeight) apply();
+        else el.addEventListener("load", apply, { once: true });
+      }
     }
   }, [segments, mode, paged]);
+
+  // Continuous scroll: remember how far down the current page you are (tall webtoon pages).
+  useEffect(() => {
+    const root = scroller.current;
+    if (mode !== "continuous" || !root || incognito) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onScroll = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const p = prevPos.current;
+        const el = root.querySelector<HTMLElement>(`[data-ch="${p.chapterId}"][data-page="${p.page}"]`);
+        if (!el || !el.offsetHeight) return;
+        const offset = Math.min(1, Math.max(0, (root.scrollTop - el.offsetTop) / el.offsetHeight));
+        setPageOffset(p.chapterId, offset).catch(() => {});
+      }, 1000);
+    };
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      root.removeEventListener("scroll", onScroll);
+      if (timer) clearTimeout(timer);
+    };
+  }, [mode, segments, incognito]);
 
   useEffect(() => {
     const root = scroller.current;
@@ -341,7 +393,18 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "SELECT" || (e.target as HTMLElement)?.tagName === "INPUT") return;
-      if (e.key === "Escape") return zoom > 1 ? setZoom(1) : nav.back();
+      if (e.key === "Escape") {
+        if (panelOpen) return setPanelOpen(false);
+        return zoom > 1 ? setZoom(1) : nav.back();
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "n") return goToChapter(nextChapter);
+      if (k === "p") return goToChapter(prevChapter);
+      if (k === "f" || e.key === "F11") {
+        e.preventDefault();
+        return toggleFullscreen();
+      }
       if (e.key === "+" || e.key === "=") return setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.25).toFixed(2)));
       if (e.key === "-") return setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.25).toFixed(2)));
       if (zoom > 1 && e.key.startsWith("Arrow")) return; // arrows pan while zoomed
@@ -359,7 +422,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, step, nav, zoom]);
+  }, [mode, step, nav, zoom, panelOpen, nextChapter, prevChapter, goToChapter]);
 
   // Ctrl + mouse wheel zooms.
   useEffect(() => {
@@ -437,12 +500,39 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
   };
 
   const chapterOptions = useMemo(() => [...chapters].reverse(), [chapters]);
+  async function toggleFullscreen() {
+    try {
+      const w = getCurrentWindow();
+      const next = !(await w.isFullscreen());
+      await w.setFullscreen(next);
+      setFullscreen(next);
+    } catch {
+      // Running in a browser during development.
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      else await document.documentElement.requestFullscreen().catch(() => {});
+      setFullscreen(!!document.fullscreenElement);
+    }
+  }
+  // Leave fullscreen when closing the reader.
+  useEffect(
+    () => () => {
+      try {
+        getCurrentWindow()
+          .setFullscreen(false)
+          .catch(() => {});
+      } catch {
+        // Not running in the desktop app.
+      }
+    },
+    [],
+  );
+
   const zoomed = zoom > 1;
   const pageStyle = zoomed ? ({ "--zoom": zoom } as React.CSSProperties) : undefined;
 
   return (
     <div
-      className={`reader mode-${mode} bg-${settings.readerBackground} ${showUi ? "ui-on" : "ui-off"} ${zoomed ? "zoomed" : ""}`}
+      className={`reader mode-${mode} bg-${settings.readerBackground} ${showUi || panelOpen ? "ui-on" : "ui-off"} ${zoomed ? "zoomed" : ""} ${settings.nightMode ? "night" : ""}`}
       onMouseMove={onMouseMove}
       onMouseDown={onMouseDown}
       onMouseUp={endDrag}
@@ -471,32 +561,87 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
           </select>
         </div>
         <span className="grow" />
-        {settings.extraDim && (
-          <label className="dim-control" title="Dim pages">
-            <Icon name="sparkle" size={15} />
-            <input
-              type="range"
-              min={0}
-              max={80}
-              value={settings.dimLevel}
-              aria-label="Dim"
-              onChange={(e) => updateSettings({ dimLevel: Number(e.target.value) })}
-            />
-          </label>
-        )}
         {zoomed && (
           <button className="btn ghost" onClick={() => setZoom(1)} title="Reset zoom (Esc)">
             {Math.round(zoom * 100)}%
           </button>
         )}
-        <select className="input" value={mode} aria-label="Reading mode" onChange={(e) => changeMode(e.target.value as ReaderMode)}>
-          {READER_MODES.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+        <button
+          className={`icon-btn ${settings.nightMode ? "on" : ""}`}
+          onClick={() => updateSettings({ nightMode: !settings.nightMode })}
+          title="Night mode"
+          aria-label="Night mode"
+          aria-pressed={settings.nightMode}
+        >
+          <Icon name="moon" size={17} fill={settings.nightMode} />
+        </button>
+        <button className="icon-btn" onClick={toggleFullscreen} title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed={fullscreen}>
+          <Icon name={fullscreen ? "shrink" : "expand"} size={17} />
+        </button>
+        <button
+          className={`icon-btn ${panelOpen ? "on" : ""}`}
+          onClick={() => setPanelOpen((x) => !x)}
+          title="Reader settings"
+          aria-label="Reader settings"
+          aria-expanded={panelOpen}
+        >
+          <Icon name="sliders" size={17} />
+        </button>
       </div>
+
+      <AnimatePresence>
+        {panelOpen && (
+          <motion.div
+            className="reader-panel glass-dark"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }}
+          >
+            <div className="panel-label">Reading mode</div>
+            <div className="panel-modes">
+              {READER_MODES.map((m) => (
+                <button key={m.id} className={`panel-mode ${mode === m.id ? "active" : ""}`} onClick={() => changeMode(m.id)}>
+                  {m.name}
+                </button>
+              ))}
+            </div>
+            {paged && (
+              <>
+                <div className="panel-label">Page layout</div>
+                <div className="segmented">
+                  {(["single", "double"] as const).map((l) => (
+                    <button key={l} className={settings.pageLayout === l ? "active" : ""} onClick={() => updateSettings({ pageLayout: l })}>
+                      {l === "single" ? "Single" : "Two pages"}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="panel-label">Background</div>
+            <div className="segmented">
+              {(["black", "gray", "white"] as const).map((b) => (
+                <button key={b} className={settings.readerBackground === b ? "active" : ""} onClick={() => updateSettings({ readerBackground: b })}>
+                  {b[0].toUpperCase() + b.slice(1)}
+                </button>
+              ))}
+            </div>
+            <div className="panel-label">Dim</div>
+            <input
+              type="range"
+              min={0}
+              max={80}
+              value={settings.extraDim ? settings.dimLevel : 0}
+              aria-label="Dim"
+              onChange={(e) => updateSettings({ extraDim: true, dimLevel: Number(e.target.value) })}
+            />
+            <label className="panel-check">
+              <input type="checkbox" checked={settings.clickZones} onChange={(e) => updateSettings({ clickZones: e.target.checked })} />
+              Click left/right to turn pages
+            </label>
+            <div className="muted small panel-keys">Keys: ← → turn · N / P chapter · F fullscreen · + / − zoom · Esc back</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {error && (
         <div className="reader-center">
@@ -612,8 +757,14 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
 
       {segment && (
         <div className="reader-bottom glass-dark">
-          <button className="icon-btn" disabled={!prevChapter} onClick={() => goToChapter(prevChapter)} title="Previous chapter" aria-label="Previous chapter">
-            <Icon name="skipBack" />
+          <button
+            className="chapter-btn"
+            disabled={!prevChapter}
+            onClick={() => goToChapter(prevChapter)}
+            title={prevChapter ? `Previous: ${prevChapter.name} (P)` : "No previous chapter"}
+          >
+            <Icon name="skipBack" size={16} />
+            <span>Prev</span>
           </button>
           <span className="page-count">
             {Math.min(pos.page + 1, total)}
@@ -638,8 +789,14 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
           <button className="icon-btn" onClick={() => step(1)} title="Next page" aria-label="Next page">
             <Icon name="down" />
           </button>
-          <button className="icon-btn" disabled={!nextChapter} onClick={() => goToChapter(nextChapter)} title="Next chapter" aria-label="Next chapter">
-            <Icon name="skipForward" />
+          <button
+            className="chapter-btn next"
+            disabled={!nextChapter}
+            onClick={() => goToChapter(nextChapter)}
+            title={nextChapter ? `Next: ${nextChapter.name} (N)` : "This is the latest chapter"}
+          >
+            <span>Next</span>
+            <Icon name="skipForward" size={16} />
           </button>
         </div>
       )}

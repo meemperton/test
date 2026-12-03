@@ -524,3 +524,69 @@ export async function clearImageCache(): Promise<void> {
     `mutation { clearCachedImages(input: { cachedPages: true, cachedThumbnails: true }) { cachedPages cachedThumbnails } }`,
   );
 }
+
+/* ---------- Categories ---------- */
+
+export async function createCategory(name: string): Promise<void> {
+  await gql(`mutation($name: String!) { createCategory(input: { name: $name }) { category { id } } }`, { name: name.trim() });
+}
+
+export async function renameCategory(id: number, name: string): Promise<void> {
+  await gql(`mutation($id: Int!, $name: String!) { updateCategory(input: { id: $id, patch: { name: $name } }) { category { id } } }`, {
+    id,
+    name: name.trim(),
+  });
+}
+
+export async function deleteCategory(id: number): Promise<void> {
+  await gql(`mutation($id: Int!) { deleteCategory(input: { categoryId: $id }) { category { id } } }`, { id });
+}
+
+/** Moves a category to a new position (1 = first). */
+export async function moveCategory(id: number, position: number): Promise<void> {
+  await gql(`mutation($id: Int!, $pos: Int!) { updateCategoryOrder(input: { id: $id, position: $pos }) { categories { id } } }`, {
+    id,
+    pos: position,
+  });
+}
+
+export async function getMangaCategoryIds(mangaId: number): Promise<number[]> {
+  const d = await gql<{ manga: { categories: { nodes: { id: number }[] } } }>(
+    `query($id: Int!) { manga(id: $id) { categories { nodes { id } } } }`,
+    { id: mangaId },
+  );
+  return d.manga.categories.nodes.map((c) => c.id).filter((id) => id !== 0);
+}
+
+/** Puts a series in exactly these categories. */
+export async function setMangaCategories(mangaId: number, categoryIds: number[]): Promise<void> {
+  await gql(
+    `mutation($id: Int!, $ids: [Int!]) {
+       updateMangaCategories(input: { id: $id, patch: { clearCategories: true, addToCategories: $ids } }) { manga { id } }
+     }`,
+    { id: mangaId, ids: categoryIds },
+  );
+}
+
+/* ---------- Position within a page (for tall webtoon pages) ---------- */
+
+const OFFSET_KEY = "shiori.pageOffset";
+
+/** How far down the saved page you were, from 0 (top) to 1 (bottom). */
+export async function getPageOffset(chapterId: number): Promise<number> {
+  const d = await gql<{ chapter: { meta: { key: string; value: string }[] } }>(
+    `query($id: Int!) { chapter(id: $id) { meta { key value } } }`,
+    { id: chapterId },
+  );
+  const v = Number(d.chapter.meta.find((m) => m.key === OFFSET_KEY)?.value);
+  return v >= 0 && v <= 1 ? v : 0;
+}
+
+export async function setPageOffset(chapterId: number, offset: number): Promise<void> {
+  await gql(
+    `mutation($id: Int!, $key: String!, $value: String!) {
+       setChapterMeta(input: { meta: { chapterId: $id, key: $key, value: $value } }) { meta { key } }
+     }`,
+    { id: chapterId, key: OFFSET_KEY, value: offset.toFixed(3) },
+  );
+}

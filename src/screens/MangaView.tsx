@@ -15,6 +15,7 @@ import { continueTarget } from "../chapters";
 import { useSettings } from "../settings";
 import Icon from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
+import { CategoryPicker } from "../components/Categories";
 
 const STATUS: Record<string, string> = {
   ONGOING: "Ongoing",
@@ -42,6 +43,7 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
   const [newestFirst, setNewestFirst] = useState(settings.chapterSort === "desc");
   const [expanded, setExpanded] = useState(false);
   const [libBusy, setLibBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -171,6 +173,9 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
                 >
                   <Icon name="heart" size={17} fill={!!manga.inLibrary} /> {manga.inLibrary ? "In library" : "Add to library"}
                 </button>
+                <button className="btn big" onClick={() => setPicking(true)} title="Choose categories">
+                  <Icon name="folder" size={16} /> Categories
+                </button>
               </div>
               {manga.genre && manga.genre.length > 0 && (
                 <div className="tags">
@@ -191,6 +196,15 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
         )}
 
         {error && <div className="error-box">{error}</div>}
+
+        {picking && manga && (
+          <CategoryPicker
+            mangaId={manga.id}
+            inLibrary={!!manga.inLibrary}
+            onClose={() => setPicking(false)}
+            onLibraryChange={(v) => setManga({ ...manga, inLibrary: v })}
+          />
+        )}
 
         {manga && (
           <section className="card chapters-card">

@@ -12,6 +12,7 @@ import type { Nav } from "../App";
 import MangaCard from "../components/MangaCard";
 import Icon from "../components/Icon";
 import { GridSkeleton } from "../components/Skeleton";
+import { CategoryManager } from "../components/Categories";
 
 type Sort = "recent" | "title" | "unread";
 
@@ -23,6 +24,7 @@ export default function Library({ nav }: { nav: Nav }) {
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [update, setUpdate] = useState<LibraryUpdateProgress | null>(null);
+  const [managing, setManaging] = useState(false);
 
   const load = () =>
     Promise.all([getLibrary(), getCategories()])
@@ -94,17 +96,27 @@ export default function Library({ nav }: { nav: Nav }) {
         </select>
       </header>
 
-      {categories.length > 0 && (
-        <div className="chips tabs-row">
-          <button className={`chip ${category === "all" ? "include" : ""}`} onClick={() => setCategory("all")}>
-            All <span className="muted small">{items?.length ?? 0}</span>
+      <div className="chips tabs-row">
+        <button className={`chip ${category === "all" ? "include" : ""}`} onClick={() => setCategory("all")}>
+          All <span className="muted small">{items?.length ?? 0}</span>
+        </button>
+        {categories.map((c) => (
+          <button key={c.id} className={`chip ${category === c.id ? "include" : ""}`} onClick={() => setCategory(c.id)}>
+            {c.name} <span className="muted small">{items?.filter((m) => m.categoryIds.includes(c.id)).length ?? 0}</span>
           </button>
-          {categories.map((c) => (
-            <button key={c.id} className={`chip ${category === c.id ? "include" : ""}`} onClick={() => setCategory(c.id)}>
-              {c.name} <span className="muted small">{items?.filter((m) => m.categoryIds.includes(c.id)).length ?? 0}</span>
-            </button>
-          ))}
-        </div>
+        ))}
+        <button className="chip edit-chip" onClick={() => setManaging(true)} title="Create, rename or delete categories">
+          <Icon name="folder" size={14} /> {categories.length ? "Edit" : "Add category"}
+        </button>
+      </div>
+      {managing && (
+        <CategoryManager
+          onClose={() => setManaging(false)}
+          onChanged={() => {
+            load();
+            if (category !== "all") setCategory("all");
+          }}
+        />
       )}
 
       {update?.running && (
