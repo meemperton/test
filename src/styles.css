@@ -771,6 +771,15 @@ select.input option {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 18px 16px;
+  /* Cards keep their own height, so a two-line title doesn't shift the rest of the row. */
+  align-items: start;
+}
+/* Buttons centre their content vertically; stack from the top instead so every cover lines up. */
+.manga-card,
+.shelf-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
 }
 .manga-card {
   background: transparent;
@@ -829,6 +838,7 @@ select.input option {
 }
 .shelf {
   display: grid;
+  align-items: start;
   grid-auto-flow: column;
   grid-auto-columns: 132px;
   gap: 14px;
