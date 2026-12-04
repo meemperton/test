@@ -1,6 +1,6 @@
 // Reading activity: pages, chapters and minutes per day, used for the streak and stats.
 // Stored on the engine (as app data) so it survives reinstalls and is included in backups.
-import { getMeta, setMeta } from "./api";
+import { getLargeMeta, setLargeMeta } from "./api";
 
 export interface ActivityEntry {
   date: string; // YYYY-MM-DD, local time
@@ -25,7 +25,7 @@ export function today(d = new Date()): string {
 export async function loadActivity(): Promise<ActivityEntry[]> {
   if (cache) return cache;
   try {
-    const raw = await getMeta(KEY);
+    const raw = await getLargeMeta(KEY);
     cache = raw ? (JSON.parse(raw) as ActivityEntry[]) : [];
   } catch {
     cache = [];
@@ -41,7 +41,7 @@ export function onActivityChange(fn: () => void): () => void {
 function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    if (cache) setMeta(KEY, JSON.stringify(cache)).catch(() => {});
+    if (cache) setLargeMeta(KEY, JSON.stringify(cache)).catch(() => {});
   }, 1500);
   listeners.forEach((fn) => fn());
 }
@@ -86,7 +86,7 @@ export async function importActivity(entries: ActivityEntry[]) {
       e.minutes = Math.max(e.minutes, n.minutes);
     } else list.push(n);
   }
-  await setMeta(KEY, JSON.stringify(list));
+  await setLargeMeta(KEY, JSON.stringify(list));
   listeners.forEach((fn) => fn());
 }
 

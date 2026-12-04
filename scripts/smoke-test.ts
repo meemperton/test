@@ -45,6 +45,8 @@ expect("error: cloudflare", /Cloudflare/.test(h("HTTP error 403")));
 expect("error: timeout", /too long/.test(h("java.net.SocketTimeoutException: timeout")));
 expect("error: site down", /having problems/.test(h("HTTP error 503")));
 expect("error: app bugs keep details", /Validation error/.test(h("Validation error (FieldUndefined@[x])")));
+expect("error: real 404", /couldn't find/.test(h("HTTP error 404")));
+expect("error: 404 inside data isn't a missing page", !/couldn't find/.test(h('Value can\'t be stored ... {"pages":404,"minutes":500} (6438 > 4096)')));
 
 /* ---------- Every request the app makes ---------- */
 
@@ -57,6 +59,12 @@ await check("history", () => api.getHistory(10), true);
 await check("save app data", () => api.setMeta("shiori.smoke", "1"), true);
 expect("read app data back", (await api.getMeta("shiori.smoke")) === "1");
 expect("missing app data is empty", (await api.getMeta("shiori.does-not-exist")) === null);
+// Values over the engine's 4096-character limit (reading activity grows past it) are split in parts.
+const big = JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ date: "2026-01-01", mangaId: i, pages: 404, chapters: 1, minutes: 5 })));
+await check("save long app data", () => api.setLargeMeta("shiori.smoke-big", big), true);
+expect("read long app data back", (await api.getLargeMeta("shiori.smoke-big")) === big, `length ${big.length}`);
+await check("save short app data after long", () => api.setLargeMeta("shiori.smoke-big", "short"), true);
+expect("read short app data back", (await api.getLargeMeta("shiori.smoke-big")) === "short");
 
 const missing = 999_999;
 await check("add repository", () => api.addStore("https://invalid.invalid/repo.json"), false);
@@ -128,6 +136,13 @@ const zip = zipSync({
 });
 
 const backup = readEclipseBackup(zip);
+{
+  const withInternalCover = readEclipseBackup(zip);
+  withInternalCover.snapshot.titles[0].coverUrl = "eclipse-jvm-cover://abc";
+  const bytes = toMihonBackup(withInternalCover);
+  const { gunzipSync, strFromU8 } = await import("fflate");
+  expect("eclipse internal cover addresses left out", !strFromU8(gunzipSync(bytes), true).includes("eclipse-jvm-cover"));
+}
 const plan = planImport(backup);
 expect("eclipse plan: library", plan.libraryCount === 1, JSON.stringify(plan));
 expect("eclipse plan: main source", plan.mainSourceId === "1234567890123456789", String(plan.mainSourceId));

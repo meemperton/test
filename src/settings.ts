@@ -1,6 +1,6 @@
 // App settings, stored on the engine so they survive reinstalls and are included in backups.
 import { useEffect, useState } from "react";
-import { getMeta, setMeta } from "./api";
+import { getLargeMeta, setLargeMeta } from "./api";
 
 export type ReaderMode = "continuous" | "eclipse" | "ltr" | "rtl";
 
@@ -81,7 +81,7 @@ const listeners = new Set<(s: Settings) => void>();
 export async function loadSettings(): Promise<Settings> {
   if (loaded) return current;
   try {
-    const raw = await getMeta(KEY);
+    const raw = await getLargeMeta(KEY);
     if (raw) current = { ...DEFAULTS, ...JSON.parse(raw) };
   } catch {
     /* keep defaults */
@@ -108,7 +108,7 @@ export function updateSettings(patch: Partial<Settings>): Promise<void> {
     saveTimer = setTimeout(() => {
       const done = waiting;
       waiting = [];
-      setMeta(KEY, JSON.stringify(current))
+      setLargeMeta(KEY, JSON.stringify(current))
         .catch(() => {})
         .finally(() => done.forEach((r) => r()));
     }, 400);

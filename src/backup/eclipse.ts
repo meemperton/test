@@ -217,7 +217,9 @@ export function toMihonBackup(b: EclipseBackup, opts: ConvertOptions = {}): Uint
       m.string(6, t.summary);
       for (const g of t.genres ?? []) m.string(7, g);
       m.int(8, STATUS[(t.publishStatus ?? "").toLowerCase()] ?? 0);
-      m.string(9, t.coverUrl);
+      // Eclipse sometimes saves covers under its own internal addresses (eclipse-jvm-cover://…),
+      // which nothing else can open. Leave those out; the engine gets the real cover from the source.
+      if (t.coverUrl && /^https?:\/\//i.test(t.coverUrl)) m.string(9, t.coverUrl);
       m.int(13, ms(entry?.addedAt) || (entry ? Date.now() : 0));
       for (const c of chapters) {
         const state = chapterState.get(c.id);

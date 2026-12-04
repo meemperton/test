@@ -89,7 +89,8 @@ export async function runEclipseImport(
   // 4. Reading activity for the streak, matched to the restored series.
   onProgress({ step: "Bringing over your reading streak" });
   const activity = eclipseActivity(backup);
-  if (activity.length) {
+  // Your library is already restored at this point, so a problem here or below is a warning, not a failure.
+  if (activity.length) try {
     const d = await gql<{ mangas: { nodes: { id: number; sourceId: string; url: string }[] } }>(
       `query($ids: [LongString!]) { mangas(filter: { sourceId: { in: $ids } }) { nodes { id sourceId url } } }`,
       { ids: [...new Set(activity.map((a) => a.sourceId))] },
@@ -102,14 +103,20 @@ export async function runEclipseImport(
       entries.push({ date: a.date, mangaId, pages: a.pages, chapters: a.chapters, minutes: a.minutes });
     }
     await importActivity(entries);
+  } catch (e) {
+    warnings.push(`Your reading streak couldn't be brought over: ${(e as Error).message}`);
   }
 
   // 5. Settings: main source and reading mode, as you had them in Eclipse.
   onProgress({ step: "Applying your settings" });
-  await updateSettings({
-    ...(plan.mainSourceId ? { mainSourceId: plan.mainSourceId } : {}),
-    ...(plan.readerMode ? { readerMode: plan.readerMode } : {}),
-  });
+  try {
+    await updateSettings({
+      ...(plan.mainSourceId ? { mainSourceId: plan.mainSourceId } : {}),
+      ...(plan.readerMode ? { readerMode: plan.readerMode } : {}),
+    });
+  } catch (e) {
+    warnings.push(`Your Eclipse settings couldn't be applied: ${(e as Error).message}`);
+  }
 
   return { plan, missingExtensions, warnings };
 }

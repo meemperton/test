@@ -124,8 +124,8 @@ export function humanizeError(raw: string): string {
     return "Couldn't reach the source's website. Check your internet connection.";
   if (/\b403\b|cloudflare|cf_clearance|challenge/i.test(msg))
     return "The source's website blocked the request (Cloudflare protection). Try again later.";
-  if (/\b404\b/.test(msg)) return "The source couldn't find this. It may have moved; refreshing the series can help.";
-  if (/\b5\d\d\b/.test(msg)) return "The source's website is having problems right now. Try again later.";
+  if (/HTTP error 404|\b404 Not Found|status(?: code)?:? 404\b/i.test(msg)) return "The source couldn't find this. It may have moved; refreshing the series can help.";
+  if (/HTTP error 5\d\d|\b5\d\d (?:Internal|Bad Gateway|Service Unavailable|Gateway)|status(?: code)?:? 5\d\d\b/i.test(msg)) return "The source's website is having problems right now. Try again later.";
   if (/Collection is empty|declared as a non null type|Source not found|No source/i.test(msg))
     return "This isn't available. The source may not be installed, or may need an update.";
   return msg || "Something went wrong.";
@@ -523,6 +523,55 @@ export async function setMeta(key: string, value: string): Promise<void> {
     `mutation($key: String!, $value: String!) { setGlobalMeta(input: { meta: { key: $key, value: $value } }) { meta { key } } }`,
     { key, value },
   );
+}
+
+/*
+ * The engine stores at most 4096 characters per value, and reading activity outgrows that after a
+ * few weeks. Long values are split into parts: the main key then holds "shiori-parts:<count>" and
+ * the text lives in "<key>#0", "<key>#1", …. Short values are stored as they are.
+ */
+const PART_SIZE = 4000;
+const PARTS_PREFIX = "shiori-parts:";
+
+export async function getLargeMeta(key: string): Promise<string | null> {
+  const head = await getMeta(key);
+  if (!head?.startsWith(PARTS_PREFIX)) return head;
+  const count = Number(head.slice(PARTS_PREFIX.length));
+  const d = await gql<{ metas: { nodes: { key: string; value: string }[] } }>(
+    `query($keys: [String!]) { metas(filter: { key: { in: $keys } }) { nodes { key value } } }`,
+    { keys: Array.from({ length: count }, (_, i) => `${key}#${i}`) },
+  );
+  const byKey = new Map(d.metas.nodes.map((n) => [n.key, n.value]));
+  let text = "";
+  for (let i = 0; i < count; i++) {
+    const part = byKey.get(`${key}#${i}`);
+    if (part === undefined) throw new ApiError("Some saved app data is incomplete.");
+    text += part;
+  }
+  return text;
+}
+
+export async function setLargeMeta(key: string, value: string): Promise<void> {
+  const metas =
+    value.length <= PART_SIZE
+      ? [{ key, value }]
+      : (() => {
+          const parts: { key: string; value: string }[] = [];
+          for (let i = 0; i * PART_SIZE < value.length; i++) {
+            parts.push({ key: `${key}#${i}`, value: value.slice(i * PART_SIZE, (i + 1) * PART_SIZE) });
+          }
+          return [...parts, { key, value: PARTS_PREFIX + parts.length }];
+        })();
+  // One request, so the engine saves the parts and the header together.
+  await gql(
+    `mutation($metas: [MetaInput!]!) { setGlobalMetas(input: { metas: $metas }) { metas { key } } }`,
+    { metas },
+  );
+}
+
+/** Asks the source for a series' details again (e.g. to replace a cover address that doesn't work). */
+export async function refreshMangaDetails(id: number): Promise<void> {
+  await gql(`mutation($id: Int!) { fetchManga(input: { id: $id }) { manga { id } } }`, { id });
 }
 
 /* ---------- Backups ---------- */
