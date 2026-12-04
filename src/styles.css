@@ -930,7 +930,7 @@ section > h2 {
 .shelf {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 124px;
+  grid-auto-columns: var(--shelf-col, 124px);
   align-items: start;
   gap: 14px;
   overflow-x: auto;
@@ -953,11 +953,12 @@ section > h2 {
   background: #6a6a74;
 }
 .shelf-wrap {
+  --shelf-col: 124px;
   position: relative;
 }
 .shelf-arrow {
   position: absolute;
-  top: 70px;
+  top: calc(var(--shelf-col, 124px) * 0.75);
   transform: translateY(-50%);
   z-index: 2;
   display: grid;
@@ -2116,8 +2117,8 @@ section > h2 {
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
     gap: 16px 12px;
   }
-  .shelf {
-    grid-auto-columns: 108px;
+  .shelf-wrap {
+    --shelf-col: 108px;
   }
   .continue-card {
     flex-wrap: wrap;
