@@ -34,6 +34,10 @@ const AUTO_ADVANCE_MS = 700;
 const MAX_SEGMENTS = 3;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
+/** Page width in continuous scroll, in % of the normal width. */
+const STRIP_MIN = 40;
+const STRIP_MAX = 150;
+const STRIP_STEP = 10;
 
 export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; chapterId: number; nav: Nav }) {
   const settings = useSettings();
@@ -47,7 +51,13 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
   const [showUi, setShowUi] = useState(true);
   const [advancing, setAdvancing] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelButton = useRef<HTMLButtonElement>(null);
+  /** Briefly shows the page width after changing it with the keyboard or wheel. */
+  const [widthHint, setWidthHint] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   /** How far down the saved page to restore (continuous scroll, for tall pages). */
   const pendingOffset = useRef(0);
@@ -392,6 +402,61 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     }
   };
 
+  // Clicking anywhere outside the settings panel closes it. That click only closes the panel:
+  // it doesn't also turn the page or toggle the bars.
+  useEffect(() => {
+    if (!panelOpen) return;
+    const swallow = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (panelRef.current?.contains(t) || panelButton.current?.contains(t)) return;
+      if (e.button !== 0) return; // the mouse's back button is handled below
+      setPanelOpen(false);
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      // If no click follows (e.g. a drag), stop waiting for it.
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 600);
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, [panelOpen]);
+
+  // The mouse's back button works like Esc: close the panel, then reset zoom, then leave.
+  useEffect(() => {
+    const onBack = (e: Event) => {
+      if (panelOpen) {
+        e.preventDefault();
+        setPanelOpen(false);
+      } else if (zoom > 1) {
+        e.preventDefault();
+        setZoom(1);
+      }
+    };
+    window.addEventListener("shiori:back", onBack);
+    return () => window.removeEventListener("shiori:back", onBack);
+  }, [panelOpen, zoom]);
+
+  // Page width in continuous scroll. Keeps your place by holding the same share of the chapter in view.
+  const stripWidth = settings.stripWidth ?? 100;
+  const changeStripWidth = useCallback((next: number, hint = true) => {
+    const w = Math.min(STRIP_MAX, Math.max(STRIP_MIN, Math.round(next)));
+    const el = scroller.current;
+    const ratio = el && el.scrollHeight ? el.scrollTop / el.scrollHeight : 0;
+    updateSettings({ stripWidth: w });
+    requestAnimationFrame(() => {
+      const el2 = scroller.current;
+      if (el2) el2.scrollTop = ratio * el2.scrollHeight;
+    });
+    if (hint) setWidthHint(w);
+  }, []);
+  useEffect(() => {
+    if (widthHint === null) return;
+    const t = setTimeout(() => setWidthHint(null), 1200);
+    return () => clearTimeout(t);
+  }, [widthHint]);
+
   // Keyboard: arrows, space and page keys; +/- to zoom; Esc to leave.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -407,6 +472,10 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       if (k === "f" || e.key === "F11") {
         e.preventDefault();
         return toggleFullscreen();
+      }
+      // Continuous scroll: + / − change the (saved) page width; other modes zoom in and out.
+      if (mode === "continuous" && zoom <= 1 && (e.key === "+" || e.key === "=" || e.key === "-")) {
+        return changeStripWidth(getSettings().stripWidth + (e.key === "-" ? -STRIP_STEP : STRIP_STEP));
       }
       if (e.key === "+" || e.key === "=") return setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.25).toFixed(2)));
       if (e.key === "-") return setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.25).toFixed(2)));
@@ -425,18 +494,22 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, step, nav, zoom, panelOpen, nextChapter, prevChapter, goToChapter]);
+  }, [mode, step, nav, zoom, panelOpen, nextChapter, prevChapter, goToChapter, changeStripWidth]);
 
   // Ctrl + mouse wheel zooms.
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      if (mode === "continuous" && zoomRef.current <= 1) {
+        changeStripWidth(getSettings().stripWidth - Math.sign(e.deltaY) * STRIP_STEP);
+        return;
+      }
       setZoom((z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +(z - Math.sign(e.deltaY) * 0.2).toFixed(2))));
     };
     window.addEventListener("wheel", onWheel, { passive: false });
     return () => window.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [mode, changeStripWidth]);
 
   // Page modes: one wheel notch (or a short trackpad swipe) turns exactly one page, with the
   // slide animation. Extra wheel events while a page is turning (fast spins, trackpad momentum)
@@ -606,6 +679,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
           </select>
         </div>
         <span className="grow" />
+        {widthHint !== null && !zoomed && <span className="width-hint">Page width {widthHint}%</span>}
         {zoomed && (
           <button className="btn ghost" onClick={() => setZoom(1)} title="Reset zoom (Esc)">
             {Math.round(zoom * 100)}%
@@ -624,6 +698,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
           <Icon name={fullscreen ? "shrink" : "expand"} size={17} />
         </button>
         <button
+          ref={panelButton}
           className={`icon-btn ${panelOpen ? "on" : ""}`}
           onClick={() => setPanelOpen((x) => !x)}
           title="Reader settings"
@@ -637,6 +712,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       <AnimatePresence>
         {panelOpen && (
           <motion.div
+            ref={panelRef}
             className="reader-panel"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -659,6 +735,30 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
                       {l === "single" ? "Single" : "Two pages"}
                     </button>
                   ))}
+                </div>
+              </>
+            )}
+            {mode === "continuous" && (
+              <>
+                <div className="panel-label">
+                  Page width <span className="muted">{stripWidth}%</span>
+                </div>
+                <div className="panel-width">
+                  <button className="icon-btn" onClick={() => changeStripWidth(stripWidth - STRIP_STEP, false)} aria-label="Narrower pages" disabled={stripWidth <= STRIP_MIN}>
+                    −
+                  </button>
+                  <input
+                    type="range"
+                    min={STRIP_MIN}
+                    max={STRIP_MAX}
+                    step={5}
+                    value={stripWidth}
+                    aria-label="Page width"
+                    onChange={(e) => changeStripWidth(Number(e.target.value), false)}
+                  />
+                  <button className="icon-btn" onClick={() => changeStripWidth(stripWidth + STRIP_STEP, false)} aria-label="Wider pages" disabled={stripWidth >= STRIP_MAX}>
+                    +
+                  </button>
                 </div>
               </>
             )}
@@ -692,7 +792,10 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
               <input type="checkbox" checked={settings.clickZones} onChange={(e) => updateSettings({ clickZones: e.target.checked })} />
               Click left/right to turn pages
             </label>
-            <div className="muted small panel-keys">Keys: ← → turn · N / P chapter · F fullscreen · + / − zoom · Esc back</div>
+            <div className="muted small panel-keys">
+              Keys: ← → turn · N / P chapter · F fullscreen · + / − {mode === "continuous" ? "page width" : "zoom"} · Esc or mouse back button to
+              go back
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -733,7 +836,7 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
         <div
           className="strip"
           ref={scroller}
-          style={pageStyle}
+          style={{ ...pageStyle, "--strip": stripWidth / 100 } as React.CSSProperties}
           onClick={(e) => e.detail === 1 && !zoomed && setShowUi((s) => !s)}
           onDoubleClick={onDoubleClick}
         >

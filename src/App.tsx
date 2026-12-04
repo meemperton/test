@@ -110,6 +110,27 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // The mouse's back button goes back. Screens with something open (like the reader's settings
+  // panel) can handle it first by cancelling the "shiori:back" event.
+  useEffect(() => {
+    const isBack = (e: MouseEvent) => e.button === 3;
+    const onDown = (e: MouseEvent) => {
+      if (isBack(e)) e.preventDefault(); // stop the web view's own history navigation
+    };
+    const onUp = (e: MouseEvent) => {
+      if (!isBack(e)) return;
+      e.preventDefault();
+      const ev = new Event("shiori:back", { cancelable: true });
+      if (window.dispatchEvent(ev)) setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, []);
+
   if (boot.state !== "ready") {
     return (
       <div className="boot">

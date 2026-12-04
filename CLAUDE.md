@@ -75,6 +75,11 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
   - **One wheel notch = one page** in page modes (accumulator + lock, momentum absorbed).
   - Controls: **"Bars outside the page"** (default, solid strips, never cover the page) or **"Hidden until needed"**
     (hairline progress; bars appear at the top/bottom edge). Chosen in Settings or the reader's quick panel.
+  - **Page width** for continuous scroll (`stripWidth` setting, 40–150 %, saved): slider in the quick panel;
+    in that mode + / − and Ctrl+wheel change it instead of zooming.
+  - Quick panel closes on any click outside it (that click is swallowed). Mouse back button = Esc
+    (closes panel → resets zoom → leaves); app-wide the mouse back button goes back (`shiori:back` event in
+    App.tsx, cancelable so screens can handle it first).
   - Night mode, fullscreen (F), quick-settings panel, zoom (double-click / Ctrl+wheel / +−, drag to pan),
     dim slider, backgrounds, click zones, keep screen on, skip duplicate/read chapters, separate webtoon mode,
     N/P keys, chapter dropdown, labelled Prev/Next.

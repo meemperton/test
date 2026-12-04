@@ -1824,8 +1824,8 @@ section > h2 {
 }
 .strip-frame {
   position: relative;
-  width: 100%;
-  max-width: 900px;
+  /* --strip: the saved page width (1 = normal), changed in the reader panel or with + / − */
+  width: min(100%, calc(900px * var(--strip, 1)));
 }
 .strip-page {
   display: block;
@@ -1862,8 +1862,7 @@ section > h2 {
   overflow-x: auto;
 }
 .strip[style*="--zoom"] .strip-frame {
-  width: calc(100% * var(--zoom));
-  max-width: calc(900px * var(--zoom));
+  width: calc(min(100%, calc(900px * var(--strip, 1))) * var(--zoom));
   flex-shrink: 0;
 }
 .zoom-box {
@@ -2232,4 +2231,25 @@ img.is-failed {
 }
 .about-update p:empty {
   display: none;
+}
+
+/* ---------- Reader: page width ---------- */
+
+.panel-width {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.panel-width input {
+  flex: 1;
+}
+.panel-width .icon-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+}
+.width-hint {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }

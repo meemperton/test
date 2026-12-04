@@ -32,6 +32,8 @@ export interface Settings {
   readerBackground: "black" | "gray" | "white";
   /** Zoom level for double-click. */
   zoomLevel: number;
+  /** Page width in continuous scroll, in % of the normal width (40–150). Saved, unlike zoom. */
+  stripWidth: number;
   /** Click the left/right of the page to turn it. */
   clickZones: boolean;
   keepAwake: boolean;
@@ -62,6 +64,7 @@ const DEFAULTS: Settings = {
   pageLayout: "single",
   readerBackground: "black",
   zoomLevel: 2,
+  stripWidth: 100,
   clickZones: true,
   keepAwake: true,
   extraDim: false,
