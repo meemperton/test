@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
 import {
   fetchMangaAndChapters,
   getMangaAndChapters,
@@ -149,9 +148,9 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
 
         {manga && (
           <div className="manga-hero">
-            <motion.div className="hero-cover" layoutId={`cover-${manga.id}`}>
+            <div className="hero-cover">
               {cover ? <img src={cover} alt="" /> : <div className="cover-placeholder">{manga.title.slice(0, 1)}</div>}
-            </motion.div>
+            </div>
             <div className="hero-info">
               <h1>{manga.title}</h1>
               {(manga.author || manga.artist) && (

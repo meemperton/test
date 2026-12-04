@@ -2253,3 +2253,12 @@ img.is-failed {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* Covers fade in when their picture arrives (not when it was already loaded). */
+.cover img.fade-on-load {
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.cover img.fade-on-load.loaded {
+  opacity: 1;
+}

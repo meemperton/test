@@ -99,7 +99,19 @@ export default function Cover({
   return (
     <div className={`cover ${className}`}>
       {url && !broken ? (
-        <img key={url} src={url} alt="" loading="lazy" onError={onError} />
+        <img
+          key={url}
+          src={url}
+          alt=""
+          loading="lazy"
+          onError={onError}
+          // Fade in when the picture arrives; one that's already loaded (e.g. coming back to a page)
+          // shows at once.
+          ref={(el) => {
+            if (el && !el.complete) el.classList.add("fade-on-load");
+          }}
+          onLoad={(e) => e.currentTarget.classList.add("loaded")}
+        />
       ) : (
         <div className="cover-placeholder">{title.slice(0, 1)}</div>
       )}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
+import { LayoutGroup, MotionConfig, motion } from "motion/react";
 import { flushPendingProgress, initServerUrl, onEngineStatus, waitForServer } from "./api";
 import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
 import { checkUpdates, useUpdateCount } from "./updates";
@@ -241,25 +241,24 @@ export default function App() {
         <main className="panel">
           <EngineBanner onRecovered={() => setStack((s) => [...s])} />
           <UpdateBanner />
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div
-              className="panel-scroll"
-              key={`${stack.length}-${route.name}-${"mangaId" in route ? route.mangaId : ""}-${reloadKey}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, transition: { duration: 0.1 } }}
-              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-            >
-              <ErrorBoundary onReset={() => nav.tab("home")} resetKey={`${stack.length}-${route.name}`}>
-              {route.name === "home" && <Home nav={nav} />}
-              {route.name === "search" && <Search nav={nav} initialQuery={route.query} />}
-              {route.name === "library" && <Library nav={nav} />}
-              {route.name === "history" && <History nav={nav} />}
-              {route.name === "settings" && <Settings />}
-              {route.name === "manga" && <MangaView mangaId={route.mangaId} nav={nav} />}
-              </ErrorBoundary>
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            className="panel-scroll"
+            key={`${stack.length}-${route.name}-${"mangaId" in route ? route.mangaId : ""}-${reloadKey}`}
+            // The old page goes away at once and the new one fades in quickly, so two pages are
+            // never on screen together (that showed as a ghosted overlap).
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.14, ease: "easeOut" }}
+          >
+            <ErrorBoundary onReset={() => nav.tab("home")} resetKey={`${stack.length}-${route.name}`}>
+            {route.name === "home" && <Home nav={nav} />}
+            {route.name === "search" && <Search nav={nav} initialQuery={route.query} />}
+            {route.name === "library" && <Library nav={nav} />}
+            {route.name === "history" && <History nav={nav} />}
+            {route.name === "settings" && <Settings />}
+            {route.name === "manga" && <MangaView mangaId={route.mangaId} nav={nav} />}
+            </ErrorBoundary>
+          </motion.div>
         </main>
       </div>
     </MotionConfig>
