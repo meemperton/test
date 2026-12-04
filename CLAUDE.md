@@ -12,7 +12,7 @@ without losing context. Keep it up to date when you make significant changes.
 - Came from **Eclipse** (an iOS manga reader) and wants a PC equivalent. Reads mostly from **Keiyoushi**
   extensions (WeebCentral was their main source in Eclipse).
 - Does **not** use AniList (removed on request). Wants **functional + aesthetic**, not flashy.
-- Tests by downloading the installer from GitHub Releases; usually away from the PC, so verification is done
+- Tests by downloading the installer from GitHub Releases (later versions update themselves); usually away from the PC, so verification is done
   through CI and screenshots (see "How to verify").
 
 ## What Shiori is
@@ -28,7 +28,7 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
 
 1. **Desktop shell** — Tauri 2 in **Rust** (`src-tauri/`). Starts the bundled engine on a free localhost port,
    ties it to the app with a Windows Job Object (it dies with the app), kills it on exit, and exposes commands:
-   `server_url`, `engine_status`, `restart_engine`, `set_memory_limit`, `storage_info`.
+   `server_url`, `engine_status`, `restart_engine`, `stop_engine`, `set_memory_limit`, `storage_info`.
    Single-instance plugin. Fullscreen permission in `capabilities/default.json`.
 2. **Interface** — **React 18 + TypeScript + Vite** (`src/`), animations with **Motion** (`motion/react`).
 3. **Manga engine** — **Suwayomi-Server** (Kotlin/JVM, MPL-2.0), bundled with a **Temurin 25 JRE**. It runs the
@@ -119,6 +119,13 @@ functional. Light theme not built (easy to add: all colours are CSS variables).
   `npx tsx scripts/smoke-test.ts`, builds the NSIS installer with `--config src-tauri/tauri.release.conf.json`,
   uploads it, and republishes the **`latest-build`** pre-release (the owner downloads from there).
   A new push cancels the running build (concurrency group).
+- **Automatic updates** (`src/updater.ts`, `components/UpdateBanner.tsx`, Settings → About): Tauri updater
+  plugin reads `releases/download/latest-build/latest.json` (the repo is **public** for this). CI sets the
+  version to `0.1.<run number>`, signs with the `TAURI_SIGNING_PRIVATE_KEY` repo secret (no password; public key
+  in `tauri.conf.json` → `plugins.updater.pubkey`) and uploads the `.exe`, `.sig` and `latest.json`. Without the
+  secret the build still works, just without update files. Before installing, `stop_engine` frees the engine's
+  files; the NSIS installer runs passively and reopens Shiori. If the key is ever lost: make a new pair
+  (`npx tauri signer generate`), replace the pubkey and secret; installed copies then need one manual reinstall.
 - **Smoke test** checks every GraphQL request for malformed queries, imports a synthetic Eclipse backup end to
   end (library, categories, read state, page position, history), categories, page offsets, export, error
   messages, and **live Keiyoushi sources** (adds the repo, installs MangaDex, browses, searches, opens a

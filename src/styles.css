@@ -2217,3 +2217,19 @@ img.is-failed {
   width: 100%;
   margin-top: 6px;
 }
+
+/* ---------- Updates ---------- */
+
+.engine-banner.update-banner svg {
+  color: var(--accent);
+}
+.about-update {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.about-update p:empty {
+  display: none;
+}

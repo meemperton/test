@@ -116,6 +116,15 @@ fn restart_engine(state: tauri::State<ServerState>) -> Result<String, String> {
     Ok(url)
 }
 
+/// Stops the engine, so an update's installer can replace its files. Called just before installing.
+#[tauri::command]
+fn stop_engine(state: tauri::State<ServerState>) {
+    if let Some(mut child) = state.child.lock().ok().and_then(|mut c| c.take()) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
 /// Saves the engine memory limit; it applies the next time Shiori starts.
 #[tauri::command]
 fn set_memory_limit(state: tauri::State<ServerState>, mb: u32) -> Result<(), String> {
@@ -349,12 +358,21 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        // Updates: checks the public "Latest build" release, verified with the key in tauri.conf.json.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let state = start_server(app.handle());
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![server_url, engine_status, restart_engine, set_memory_limit, storage_info])
+        .invoke_handler(tauri::generate_handler![
+            server_url,
+            engine_status,
+            restart_engine,
+            stop_engine,
+            set_memory_limit,
+            storage_info
+        ])
         .build(tauri::generate_context!())
         .expect("error while starting Shiori")
         .run(|app, event| {

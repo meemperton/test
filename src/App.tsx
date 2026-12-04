@@ -5,6 +5,7 @@ import { getSettings, loadSettings, updateSettings, useSettings } from "./settin
 import { checkUpdates, useUpdateCount } from "./updates";
 import ErrorBoundary from "./components/ErrorBoundary";
 import EngineBanner from "./components/EngineBanner";
+import UpdateBanner from "./components/UpdateBanner";
 import { loadActivity } from "./activity";
 import Icon from "./components/Icon";
 import Home from "./screens/Home";
@@ -218,6 +219,7 @@ export default function App() {
         </motion.nav>
         <main className="panel">
           <EngineBanner onRecovered={() => setStack((s) => [...s])} />
+          <UpdateBanner />
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               className="panel-scroll"

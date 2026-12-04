@@ -43,5 +43,16 @@
         "installMode": "currentUser"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVENTkyRDEyRDRGOUQzRDcKUldUWDAvblVFaTFaWFIzcm1sT1I5Y3BnUGJ4QlRWN1hCTDV0YmgvckJNVnlFbDVPVjdYTk5wbFIK",
+      "endpoints": [
+        "https://github.com/meemperton/test/releases/download/latest-build/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

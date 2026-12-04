@@ -17,6 +17,7 @@ import type { ImportPlan } from "../backup/eclipse";
 import Extensions from "./Extensions";
 import { checkUpdates, useUpdateCount } from "../updates";
 import Icon from "../components/Icon";
+import { checkForUpdate, installUpdate, useAppVersion, useUpdateState } from "../updater";
 
 type SubPage = "extensions" | "storage" | "backup";
 
@@ -704,11 +705,32 @@ export function BackupSection({ showExport = true }: { showExport?: boolean }) {
 }
 
 function AboutSection() {
+  const version = useAppVersion();
+  const update = useUpdateState();
+  const busy = update.state === "checking" || update.state === "downloading" || update.state === "installing";
   return (
     <section className="card about">
       <img src="/icon.png" alt="" className="about-icon" />
       <h3>Shiori</h3>
-      <p className="muted">栞 · “bookmark”</p>
+      <p className="muted">栞 · “bookmark”{version && ` · version ${version}`}</p>
+      <div className="about-update">
+        {update.state === "available" ? (
+          <button className="btn primary" onClick={installUpdate}>
+            Install update
+          </button>
+        ) : (
+          <button className="btn" onClick={() => checkForUpdate()} disabled={busy}>
+            {update.state === "checking" ? "Checking…" : "Check for updates"}
+          </button>
+        )}
+        <p className="muted small" role="status">
+          {update.state === "none" && "You have the latest version."}
+          {update.state === "available" && "A new version is ready. Shiori will close and reopen to install it."}
+          {update.state === "downloading" && `Downloading${update.percent !== null ? ` · ${update.percent}%` : "…"}`}
+          {update.state === "installing" && "Installing…"}
+          {update.state === "error" && update.message}
+        </p>
+      </div>
       <p className="muted small">
         Uses Mihon/Tachiyomi extensions through Suwayomi-Server (MPL-2.0), bundled with its own Java runtime.
       </p>
