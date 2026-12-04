@@ -17,6 +17,14 @@ export interface Settings {
   showNsfw: boolean;
   incognito: boolean;
   checkUpdatesOnLaunch: boolean;
+  /** Check the library for new chapters: every N hours, -1 = each time Shiori starts, 0 = never. */
+  chapterCheckHours: number;
+  /** When the last check for new chapters finished (seconds). */
+  chaptersCheckedAt: number;
+  /** New chapters only count from this moment (seconds): when the Updates screen arrived. */
+  updatesSince: number;
+  /** When the Updates screen was last opened (seconds): newer chapters count towards the badge. */
+  updatesSeenAt: number;
   /** Shrink the sidebar to icons. */
   sidebarAutoHide: boolean;
   /** First-run setup has been completed (or skipped). */
@@ -56,6 +64,10 @@ const DEFAULTS: Settings = {
   showNsfw: false,
   incognito: false,
   checkUpdatesOnLaunch: true,
+  chapterCheckHours: 12,
+  chaptersCheckedAt: 0,
+  updatesSince: 0,
+  updatesSeenAt: 0,
   sidebarAutoHide: false,
   setupDone: false,
   readerMode: "eclipse",

@@ -164,7 +164,20 @@ function GeneralSection() {
         value={settings.checkUpdatesOnLaunch}
         onChange={(v) => set({ checkUpdatesOnLaunch: v })}
       />
-      <Toggle label="Show 18+ sources" value={settings.showNsfw} onChange={(v) => set({ showNsfw: v })} />
+      <Choice
+        label="Check for new chapters"
+        desc="Looks through your library and lists new chapters in Updates."
+        value={String(settings.chapterCheckHours)}
+        options={[
+          { id: "-1", name: "When Shiori starts" },
+          { id: "6", name: "Every 6 hours" },
+          { id: "12", name: "Every 12 hours" },
+          { id: "24", name: "Once a day" },
+          { id: "0", name: "Only when I ask" },
+        ]}
+        onChange={(v) => set({ chapterCheckHours: Number(v) })}
+      />
+      <Toggle label="Show 18+ sources"value={settings.showNsfw} onChange={(v) => set({ showNsfw: v })} />
     </section>
     </>
   );

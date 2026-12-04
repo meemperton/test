@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   getCategories,
   getLibrary,
-  getLibraryUpdateProgress,
-  startLibraryUpdate,
   type Category,
   type LibraryManga,
-  type LibraryUpdateProgress,
 } from "../api";
+import { checkNow, onCheckDone, useChapterCheck } from "../newChapters";
 import type { Nav } from "../App";
 import MangaCard from "../components/MangaCard";
 import Icon from "../components/Icon";
@@ -28,7 +26,7 @@ export default function Library({ nav }: { nav: Nav }) {
   const [sort, setSort] = useState<Sort>("recent");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [update, setUpdate] = useState<LibraryUpdateProgress | null>(null);
+  const { check: update } = useChapterCheck();
   const [managing, setManaging] = useState(false);
   const [source, setSource] = useState<string>("all");
   const [menu, setMenu] = useState<{ x: number; y: number; manga: LibraryManga } | null>(null);
@@ -43,32 +41,13 @@ export default function Library({ nav }: { nav: Nav }) {
       .catch((e: Error) => setError(e.message));
   useEffect(() => {
     load();
-    // Pick up an update that's already running (e.g. started before you switched tabs).
-    getLibraryUpdateProgress()
-      .then((p) => p.running && setUpdate(p))
-      .catch(() => {});
+    // Refresh unread counts when a check for new chapters finishes.
+    return onCheckDone(load);
   }, []);
 
-  // While checking for new chapters, poll progress and refresh unread counts at the end.
-  useEffect(() => {
-    if (!update?.running) return;
-    const t = setInterval(async () => {
-      const p = await getLibraryUpdateProgress().catch(() => null);
-      if (!p) return;
-      setUpdate(p);
-      if (!p.running) load();
-    }, 1500);
-    return () => clearInterval(t);
-  }, [update?.running]);
-
-  const checkForChapters = async () => {
+  const checkForChapters = () => {
     setError(null);
-    try {
-      await startLibraryUpdate();
-      setUpdate({ running: true, total: 0, finished: 0 });
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    checkNow();
   };
 
   const visible = useMemo(() => {
@@ -125,8 +104,8 @@ export default function Library({ nav }: { nav: Nav }) {
           <Icon name="search" size={15} />
           <input placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
-        <button className="icon-btn" onClick={checkForChapters} disabled={!!update?.running} title="Check for new chapters" aria-label="Check for new chapters">
-          <span className={update?.running ? "spin" : ""}>
+        <button className="icon-btn" onClick={checkForChapters} disabled={!!update.running} title="Check for new chapters" aria-label="Check for new chapters">
+          <span className={update.running ? "spin" : ""}>
             <Icon name="refresh" size={17} />
           </span>
         </button>
@@ -191,7 +170,7 @@ export default function Library({ nav }: { nav: Nav }) {
         />
       )}
 
-      {update?.running && (
+      {update.running && (
         <div className="update-bar">
           <span>Checking for new chapters{update.total ? ` · ${update.finished} of ${update.total}` : "…"}</span>
           <div className="update-track">
@@ -199,7 +178,7 @@ export default function Library({ nav }: { nav: Nav }) {
           </div>
         </div>
       )}
-      {error && <div className="error-box">{error}</div>}
+      {(error || update.error) && <div className="error-box">{error ?? update.error}</div>}
       {items === null && !error && <GridSkeleton count={12} />}
       {items?.length === 0 && (
         <div className="empty card">

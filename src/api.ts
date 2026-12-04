@@ -666,6 +666,39 @@ export async function getLibraryUpdateProgress(): Promise<LibraryUpdateProgress>
   return { running: j.isRunning, total: j.totalJobs, finished: j.finishedJobs };
 }
 
+/* ---------- New chapters (the Updates screen) ---------- */
+
+export interface ChapterUpdate {
+  chapter: Chapter & { fetchedAt: string };
+  manga: { id: number; title: string; thumbnailUrl: string | null; inLibraryAt: string; chapters: { totalCount: number } };
+}
+
+/** Library chapters the engine first saw after `since` (seconds), newest first. */
+export async function getChapterUpdates(since: number, limit = 400): Promise<ChapterUpdate[]> {
+  const d = await gql<{ chapters: { nodes: (Chapter & { fetchedAt: string; manga: ChapterUpdate["manga"] })[] } }>(
+    `query($since: LongString!, $first: Int!) {
+       chapters(
+         filter: { inLibrary: { equalTo: true }, fetchedAt: { greaterThan: $since } }
+         order: [{ by: FETCHED_AT, byType: DESC }]
+         first: $first
+       ) {
+         nodes { ${CHAPTER_FIELDS} fetchedAt manga { id title thumbnailUrl inLibraryAt chapters { totalCount } } }
+       }
+     }`,
+    { since: String(Math.floor(since)), first: limit },
+  );
+  return d.chapters.nodes.map(({ manga, ...chapter }) => ({ chapter, manga }));
+}
+
+/** Marks several chapters read or unread at once. */
+export async function setChaptersRead(ids: number[], isRead: boolean): Promise<void> {
+  if (!ids.length) return;
+  await gql(
+    `mutation($ids: [Int!]!, $read: Boolean!) { updateChapters(input: { ids: $ids, patch: { isRead: $read } }) { chapters { id } } }`,
+    { ids, read: isRead },
+  );
+}
+
 /* ---------- Storage ---------- */
 
 export interface StorageInfo {

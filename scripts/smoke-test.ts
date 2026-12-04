@@ -8,6 +8,7 @@ import { strToU8, zipSync } from "fflate";
 import * as api from "../src/api";
 import { planImport, readEclipseBackup, toMihonBackup } from "../src/backup/eclipse";
 import { findMatches, parseAltTitles, similarity } from "../src/migrate";
+import { filterUpdates } from "../src/newChapters";
 
 const MALFORMED =
   /validation error|FieldUndefined|WrongType|UnknownType|UnknownArgument|MissingFieldArgument|SubselectionRequired|Unknown type|is undefined/i;
@@ -62,6 +63,22 @@ expect("other names: none in plain text", parseAltTitles("Akame ga Kill is a sto
 expect("titles: extras ignored", similarity("Kimetsu no Yaiba", "Kimetsu no Yaiba (Official)") > 0.9);
 expect("titles: different series score low", similarity("One Piece", "One Punch-Man") < 0.6);
 
+// Which chapters the Updates screen counts as new.
+{
+  const u = (manga: number, fetchedAt: number, inLibraryAt: number, total: number, id: number) =>
+    ({
+      chapter: { id, fetchedAt: String(fetchedAt) },
+      manga: { id: manga, inLibraryAt: String(inLibraryAt), chapters: { totalCount: total } },
+    }) as unknown as api.ChapterUpdate;
+  const one = filterUpdates([u(1, 500, 100, 40, 1)]);
+  expect("updates: new chapter after adding counts", one.length === 1);
+  expect("updates: chapters known before adding don't count", filterUpdates([u(1, 90, 100, 40, 1)]).length === 0);
+  const firstLoad = Array.from({ length: 30 }, (_, i) => u(2, 500, 100, 33, i));
+  expect("updates: a series' first full chapter list doesn't count", filterUpdates(firstLoad).length === 0);
+  const burst = Array.from({ length: 6 }, (_, i) => u(3, 500, 100, 300, i));
+  expect("updates: several new chapters of a long series count", filterUpdates(burst).length === 6);
+}
+
 /* ---------- Every request the app makes ---------- */
 
 await check("list repositories", api.listStores, true);
@@ -70,6 +87,8 @@ await check("list sources", api.listSources, true);
 await check("library", api.getLibrary, true);
 await check("categories", api.getCategories, true);
 await check("history", () => api.getHistory(10), true);
+await check("new chapters (Updates)", () => api.getChapterUpdates(0, 20), true);
+await check("mark chapters read (none)", () => api.setChaptersRead([], true), true);
 await check("save app data", () => api.setMeta("shiori.smoke", "1"), true);
 expect("read app data back", (await api.getMeta("shiori.smoke")) === "1");
 expect("missing app data is empty", (await api.getMeta("shiori.does-not-exist")) === null);
@@ -214,6 +233,12 @@ try {
     await check("add to library", () => api.setInLibrary(series.id, true), true);
     await check("mark unread", () => api.markChapterUnread(byName["Chapter 1"].id), true);
     await check("mark read", () => api.saveProgress(byName["Chapter 1"].id, 0, true), true);
+    await check("mark several unread", () => api.setChaptersRead([byName["Chapter 1"].id, byName["Chapter 2"].id], false), true);
+    await check("mark several read", () => api.setChaptersRead([byName["Chapter 1"].id, byName["Chapter 2"].id], true), true);
+    const after = (await api.getMangaAndChapters(series.id)).chapters;
+    expect("several chapters marked read", after.filter((c) => c.isRead).length >= 2, JSON.stringify(after.map((c) => [c.name, c.isRead])));
+    const ups = await check("new chapters after import", () => api.getChapterUpdates(0, 50), true);
+    expect("imported chapters aren't listed as new", Array.isArray(ups) && filterUpdates(ups as api.ChapterUpdate[]).every((x) => x.manga.id !== series.id), JSON.stringify(ups).slice(0, 300));
   }
 } catch (e) {
   fail("eclipse import", (e as Error).message);

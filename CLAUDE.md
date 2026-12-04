@@ -55,7 +55,7 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
 - **First-run setup** (`screens/Setup.tsx`): welcome → optional Eclipse/Mihon import → repositories (one-click
   Keiyoushi or any Mihon repo) + install extensions → main/backup source → reading prefs → general.
   `setupDone` setting; "Run setup again" in Settings.
-- **Sidebar**: Home, Search, Library, History, Settings, Incognito toggle. Full width or a compact **icon rail**
+- **Sidebar**: Home, Search, Library, Updates, History, Settings, Incognito toggle. Full width or a compact **icon rail**
   (Ctrl+S or the button). Narrow windows (≤820 px) always use the rail. The sidebar **never overlaps** the page.
 - **Home**: rows of covers use `components/Shelf.tsx` (arrow buttons when there's more to the side, thick
   visible scrollbar); compact "Continue reading" card + **streak card** (12-week heatmap), "Recently read" row,
@@ -77,6 +77,18 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
   (`similarity`). The move builds a small Mihon backup for the new copy (read = same chapter number read or
   below the furthest read; page position; history times; categories), restores it, swaps library membership
   (old copy keeps its progress) and remaps Shiori's reading activity to the new id.
+- **Updates** (`screens/Updates.tsx`, `newChapters.ts`), like Eclipse's Updates tab: new library chapters
+  grouped by day and series ("3 chapters · Ch. 78–80"), coral dot = new since your last visit, read rows dimmed,
+  per-row Mark read / Read buttons, Mark all read, Check now with progress. Sidebar badge = unread new chapters
+  found since Updates was last opened (`updatesSeenAt`); hidden while on Updates.
+  - Checks run the engine's library update: `chapterCheckHours` setting (Settings → General: when Shiori starts /
+    6 / 12 (default) / 24 h / only when asked), looked at 20 s after start and every 10 min. The Library's refresh
+    button shares the same check (`checkNow`, `useChapterCheck`, `onCheckDone`).
+  - What counts as new (`filterUpdates`): chapter `fetchedAt` > series `inLibraryAt` (the engine's own rule),
+    after `updatesSince` (set when this feature first ran, so old imports don't flood it), last 60 days, and
+    not a series' first full chapter list (a batch with the same `fetchedAt` holding > 5 chapters and ≥ half the
+    series' chapters, e.g. the first refresh after an Eclipse import or a series added without opening it).
+  - No Windows pop-up notifications yet (could use the Tauri notification plugin).
 - **History**: by day, one summary line (streak, chapters, hours), resume buttons.
 - **Series page**: details, "Reading from <source>", Switch source button, Continue (resumes last chapter or next unread), library heart, categories picker,
   chapter list (newest/oldest, mark read/unread, batches of 150), loads from cache and only refreshes from the
@@ -163,10 +175,10 @@ functional. Light theme not built (easy to add: all colours are CSS variables).
 
 ## Known gaps / ideas not built
 
-- Downloads / offline reading, new-chapter notifications, AniList (removed on purpose), cloud sync,
+- Downloads / offline reading, Windows pop-up notifications for new chapters (the Updates tab exists), AniList (removed on purpose), cloud sync,
   light theme, slimmer Java runtime, disabling the KCEF download.
 - The Restart-engine button and fullscreen were compiled but only testable on a real Windows PC.
-- Nothing has been run on the owner's PC yet; expect real-world bugs. Logs: `server-output.log` in the data
+- The owner has installed and tested it on their PC; keep expecting real-world bugs. Logs: `server-output.log` in the data
   folder.
 
 ## Reference material used

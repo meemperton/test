@@ -3,6 +3,7 @@ import { LayoutGroup, MotionConfig, motion } from "motion/react";
 import { flushPendingProgress, initServerUrl, onEngineStatus, waitForServer } from "./api";
 import { getSettings, loadSettings, updateSettings, useSettings } from "./settings";
 import { checkUpdates, useUpdateCount } from "./updates";
+import { refreshBadge, startChapterSchedule, useChapterCheck } from "./newChapters";
 import ErrorBoundary from "./components/ErrorBoundary";
 import EngineBanner from "./components/EngineBanner";
 import UpdateBanner from "./components/UpdateBanner";
@@ -12,12 +13,13 @@ import Home from "./screens/Home";
 import Search from "./screens/Search";
 import Library from "./screens/Library";
 import History from "./screens/History";
+import Updates from "./screens/Updates";
 import Settings from "./screens/Settings";
 import MangaView from "./screens/MangaView";
 import Reader from "./screens/Reader";
 import Setup from "./screens/Setup";
 
-type Tab = "home" | "search" | "library" | "history" | "settings";
+type Tab = "home" | "search" | "library" | "updates" | "history" | "settings";
 
 /** Every screen the app can show. Each tab keeps its own stack so Back always works. */
 export type Route =
@@ -36,6 +38,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "home" },
   { id: "search", label: "Search", icon: "search" },
   { id: "library", label: "Library", icon: "library" },
+  { id: "updates", label: "Updates", icon: "bell" },
   { id: "history", label: "History", icon: "history" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
@@ -51,6 +54,7 @@ export default function App() {
   const route = stack[stack.length - 1];
   const settings = useSettings();
   const updateCount = useUpdateCount();
+  const { badge: newChapters } = useChapterCheck();
 
   // When the engine comes back after being unreachable, reload the current screen so it doesn't
   // keep showing the old error.
@@ -80,6 +84,8 @@ export default function App() {
         flushPendingProgress();
         // Look for source updates in the background, like Eclipse does on launch.
         if (getSettings().checkUpdatesOnLaunch) checkUpdates();
+        // Check the library for new chapters now and then (Updates tab).
+        startChapterSchedule();
       })
       .catch((e: Error) => setBoot({ state: "failed", message: e.message }));
   };
@@ -91,6 +97,12 @@ export default function App() {
     back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
     tab: (t, query) => setStack([{ name: t, query }]),
   };
+
+  // After reading, chapters you finished drop out of the Updates badge.
+  const routeName = route.name;
+  useEffect(() => {
+    if (boot.state === "ready" && routeName !== "reader") refreshBadge();
+  }, [routeName === "reader"]);
 
   // Ctrl+K jumps to search from anywhere, like a command bar; Ctrl+S hides/pins the sidebar, like Arc.
   useEffect(() => {
@@ -218,6 +230,11 @@ export default function App() {
                 {tab === t.id && <motion.span layoutId="tab-highlight" className="tab-highlight" />}
                 <Icon name={t.icon} />
                 <span className="tab-label">{t.label}</span>
+                {t.id === "updates" && newChapters > 0 && tab !== "updates" && (
+                  <span className="tab-badge" title={`${newChapters} new chapters`}>
+                    {newChapters > 99 ? "99+" : newChapters}
+                  </span>
+                )}
                 {t.id === "settings" && updateCount > 0 && (
                   <span className="tab-badge" title={`${updateCount} source updates`}>
                     {updateCount}
@@ -254,6 +271,7 @@ export default function App() {
             {route.name === "home" && <Home nav={nav} />}
             {route.name === "search" && <Search nav={nav} initialQuery={route.query} />}
             {route.name === "library" && <Library nav={nav} />}
+            {route.name === "updates" && <Updates nav={nav} />}
             {route.name === "history" && <History nav={nav} />}
             {route.name === "settings" && <Settings />}
             {route.name === "manga" && <MangaView mangaId={route.mangaId} nav={nav} />}

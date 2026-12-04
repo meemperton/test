@@ -1219,6 +1219,18 @@ section > h2 {
   text-align: left;
   cursor: pointer;
 }
+.history-row.read .history-main {
+  opacity: 0.55;
+}
+.new-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
 .row-title {
   font-weight: 500;
   white-space: nowrap;
