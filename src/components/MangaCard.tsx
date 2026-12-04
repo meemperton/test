@@ -26,7 +26,7 @@ export default function MangaCard({
       whileTap={{ scale: 0.97 }}
     >
       <motion.div className="cover-wrap" layoutId={`cover-${manga.id}`}>
-        <Cover src={manga.thumbnailUrl} title={manga.title} />
+        <Cover src={manga.thumbnailUrl} title={manga.title} mangaId={manga.id} />
         {badge ? <span className="badge-count">{badge}</span> : null}
         {showLibrary && manga.inLibrary && !badge ? <span className="in-lib">♥</span> : null}
       </motion.div>

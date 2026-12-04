@@ -7,10 +7,24 @@ import { refreshMangaDetails, serverAsset } from "../api";
  */
 const refreshing = new Map<number, Promise<boolean>>();
 
+// At most a few refreshes at a time, so a library full of missing covers doesn't flood the source.
+let active = 0;
+const queue: (() => void)[] = [];
+async function limited<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= 3) await new Promise<void>((r) => queue.push(r));
+  active++;
+  try {
+    return await fn();
+  } finally {
+    active--;
+    queue.shift()?.();
+  }
+}
+
 function refreshOnce(mangaId: number): Promise<boolean> {
   let p = refreshing.get(mangaId);
   if (!p) {
-    p = refreshMangaDetails(mangaId).then(
+    p = limited(() => refreshMangaDetails(mangaId)).then(
       () => true,
       () => false,
     );
@@ -30,20 +44,47 @@ function mangaIdOf(src: string | null | undefined): number | null {
  * (e.g. an imported series saved with an address that no longer works), the series' details are
  * fetched from the source once and the cover is tried again.
  */
-export default function Cover({ src, title, className = "" }: { src?: string | null; title: string; className?: string }) {
+export default function Cover({
+  src,
+  title,
+  className = "",
+  mangaId,
+}: {
+  src?: string | null;
+  title: string;
+  className?: string;
+  /** The series this cover belongs to, so a missing cover can be looked up again. */
+  mangaId?: number;
+}) {
   const [broken, setBroken] = useState(false);
   const [retry, setRetry] = useState(0);
+  // Set when a series had no cover address and refreshing it found one.
+  const [found, setFound] = useState<string | null>(null);
   useEffect(() => {
     setBroken(false);
     setRetry(0);
+    setFound(null);
   }, [src]);
 
-  const base = serverAsset(src);
+  // No cover address at all (e.g. imported without one): ask the source for the series' details.
+  useEffect(() => {
+    if (src || mangaId === undefined) return;
+    let cancelled = false;
+    refreshOnce(mangaId).then((ok) => {
+      if (ok && !cancelled) setFound(`/api/v1/manga/${mangaId}/thumbnail`);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, mangaId]);
+
+  const effective = src || found;
+  const base = serverAsset(effective);
   const url = base && retry ? `${base}${base.includes("?") ? "&" : "?"}retry=${retry}` : base;
 
   const onError = () => {
-    const id = mangaIdOf(src);
-    if (id === null || retry) {
+    const id = mangaIdOf(effective) ?? mangaId ?? null;
+    if (id === null || retry || found) {
       setBroken(true);
       return;
     }

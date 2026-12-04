@@ -74,7 +74,7 @@ export default function Home({ nav }: { nav: Nav }) {
       ) : current ? (
         <div className="continue-card">
           <button className="continue-cover-btn" onClick={() => nav.push({ name: "manga", mangaId: current.manga.id })} aria-label={current.manga.title}>
-            <Cover src={current.manga.thumbnailUrl} title={current.manga.title} className="continue-cover" />
+            <Cover src={current.manga.thumbnailUrl} title={current.manga.title} mangaId={current.manga.id} className="continue-cover" />
           </button>
           <div className="grow continue-info">
             <div className="eyebrow">Continue reading</div>
@@ -121,7 +121,7 @@ export default function Home({ nav }: { nav: Nav }) {
           <div className="shelf">
             {recent.slice(1, 15).map((h) => (
               <button key={h.manga.id} className="shelf-item" onClick={() => resume(h)} title={`Resume ${h.manga.title}`}>
-                <Cover src={h.manga.thumbnailUrl} title={h.manga.title} />
+                <Cover src={h.manga.thumbnailUrl} title={h.manga.title} mangaId={h.manga.id} />
                 <div className="shelf-title">{h.manga.title}</div>
                 <div className="shelf-sub muted">{h.chapter.name}</div>
               </button>
@@ -300,7 +300,7 @@ function DiscoverRow({ title, items, nav }: { title: string; items: Manga[] | nu
             ))
           : items.slice(0, 18).map((m) => (
               <button key={m.id} className="shelf-item" onClick={() => nav.push({ name: "manga", mangaId: m.id })} title={m.title}>
-                <Cover src={m.thumbnailUrl} title={m.title} />
+                <Cover src={m.thumbnailUrl} title={m.title} mangaId={m.id} />
                 <div className="shelf-title">{m.title}</div>
               </button>
             ))}

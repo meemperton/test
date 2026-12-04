@@ -77,7 +77,7 @@ export default function History({ nav }: { nav: Nav }) {
           {g.items.map((it) => (
             <div className="history-row" key={`${g.label}-${it.manga.id}`}>
               <button className="history-main" onClick={() => nav.push({ name: "manga", mangaId: it.manga.id })}>
-                <Cover src={it.manga.thumbnailUrl} title={it.manga.title} className="thumb" />
+                <Cover src={it.manga.thumbnailUrl} title={it.manga.title} mangaId={it.manga.id} className="thumb" />
                 <div className="grow">
                   <div className="row-title">{it.manga.title}</div>
                   <div className="muted small">
