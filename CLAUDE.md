@@ -99,6 +99,10 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
 - Library, chapters, progress, categories, extensions: the **engine's database**.
 - App settings (`shiori.settings`) and reading activity/streak (`shiori.activity`): engine **global meta**
   (so they're included in engine backups). Settings saves are debounced (400 ms).
+  The engine caps a meta value at 4096 characters, so these go through `getLargeMeta`/`setLargeMeta` (api.ts),
+  which split long values into `<key>#0`, `<key>#1`, … with `shiori-parts:<n>` in the main key.
+- Eclipse backups can hold internal cover addresses (`eclipse-jvm-cover://`); they're dropped on import, and
+  `Cover.tsx` refreshes a series' details once when its cover fails to load.
 - Theme/visual state: none (single dark theme).
 
 ## Design (current)
