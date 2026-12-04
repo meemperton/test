@@ -90,6 +90,34 @@ export async function importActivity(entries: ActivityEntry[]) {
   listeners.forEach((fn) => fn());
 }
 
+/** After switching a series to another source, its reading days follow it to the new copy. */
+export async function remapActivity(fromMangaId: number, toMangaId: number) {
+  if (fromMangaId === toMangaId) return;
+  const list = await loadActivity();
+  let changed = false;
+  for (const e of list) {
+    if (e.mangaId === fromMangaId) {
+      e.mangaId = toMangaId;
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  // Merge days that now have two entries for the same series.
+  const merged = new Map<string, ActivityEntry>();
+  for (const e of list) {
+    const key = `${e.date}|${e.mangaId}`;
+    const m = merged.get(key);
+    if (m) {
+      m.pages += e.pages;
+      m.chapters += e.chapters;
+      m.minutes += e.minutes;
+    } else merged.set(key, e);
+  }
+  list.splice(0, list.length, ...merged.values());
+  await setLargeMeta(KEY, JSON.stringify(list));
+  listeners.forEach((fn) => fn());
+}
+
 export interface Stats {
   currentStreak: number;
   bestStreak: number;

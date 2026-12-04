@@ -7,6 +7,7 @@ import { continueTarget } from "../chapters";
 import type { Nav } from "../App";
 import Icon from "../components/Icon";
 import Cover from "../components/Cover";
+import Shelf from "../components/Shelf";
 import { Skeleton } from "../components/Skeleton";
 
 /** One entry per series, most recently read first. */
@@ -118,7 +119,7 @@ export default function Home({ nav }: { nav: Nav }) {
               History
             </button>
           </div>
-          <div className="shelf">
+          <Shelf>
             {recent.slice(1, 15).map((h) => (
               <button key={h.manga.id} className="shelf-item" onClick={() => resume(h)} title={`Resume ${h.manga.title}`}>
                 <Cover src={h.manga.thumbnailUrl} title={h.manga.title} mangaId={h.manga.id} />
@@ -126,7 +127,7 @@ export default function Home({ nav }: { nav: Nav }) {
                 <div className="shelf-sub muted">{h.chapter.name}</div>
               </button>
             ))}
-          </div>
+          </Shelf>
         </section>
       )}
 
@@ -290,7 +291,7 @@ function DiscoverRow({ title, items, nav }: { title: string; items: Manga[] | nu
       <div className="section-head">
         <h3 className="row-heading">{title}</h3>
       </div>
-      <div className="shelf">
+      <Shelf>
         {items === null
           ? Array.from({ length: 8 }, (_, i) => (
               <div key={i}>
@@ -298,13 +299,16 @@ function DiscoverRow({ title, items, nav }: { title: string; items: Manga[] | nu
                 <Skeleton className="sk-line" style={{ width: "70%" }} />
               </div>
             ))
-          : items.slice(0, 18).map((m) => (
+          : items
+              .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i)
+              .slice(0, 18)
+              .map((m) => (
               <button key={m.id} className="shelf-item" onClick={() => nav.push({ name: "manga", mangaId: m.id })} title={m.title}>
                 <Cover src={m.thumbnailUrl} title={m.title} mangaId={m.id} />
                 <div className="shelf-title">{m.title}</div>
               </button>
             ))}
-      </div>
+      </Shelf>
     </section>
   );
 }

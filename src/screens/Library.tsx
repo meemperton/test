@@ -14,6 +14,10 @@ import Icon from "../components/Icon";
 import { GridSkeleton } from "../components/Skeleton";
 import { CategoryManager } from "../components/Categories";
 import Select from "../components/Select";
+import ContextMenu, { type MenuItem } from "../components/ContextMenu";
+import MigrateDialog from "../components/MigrateDialog";
+import { confirmDialog } from "../components/Confirm";
+import { setInLibrary } from "../api";
 
 type Sort = "recent" | "title" | "unread";
 
@@ -26,6 +30,9 @@ export default function Library({ nav }: { nav: Nav }) {
   const [error, setError] = useState<string | null>(null);
   const [update, setUpdate] = useState<LibraryUpdateProgress | null>(null);
   const [managing, setManaging] = useState(false);
+  const [source, setSource] = useState<string>("all");
+  const [menu, setMenu] = useState<{ x: number; y: number; manga: LibraryManga } | null>(null);
+  const [migrating, setMigrating] = useState<LibraryManga[] | null>(null);
 
   const load = () =>
     Promise.all([getLibrary(), getCategories()])
@@ -68,6 +75,7 @@ export default function Library({ nav }: { nav: Nav }) {
     const q = filter.trim().toLowerCase();
     const list = (items ?? [])
       .filter((m) => category === "all" || m.categoryIds.includes(category))
+      .filter((m) => source === "all" || m.sourceId === source)
       .filter((m) => !q || m.title.toLowerCase().includes(q));
     const by: Record<Sort, (a: LibraryManga, b: LibraryManga) => number> = {
       recent: (a, b) => b.lastReadAt - a.lastReadAt,
@@ -75,7 +83,39 @@ export default function Library({ nav }: { nav: Nav }) {
       unread: (a, b) => b.unreadCount - a.unreadCount,
     };
     return list.sort(by[sort]);
-  }, [items, category, sort, filter]);
+  }, [items, category, sort, filter, source]);
+
+  // The sources your library reads from, with how many series each (for the source filter).
+  const sources = useMemo(() => {
+    const by = new Map<string, { id: string; name: string; count: number }>();
+    for (const m of items ?? []) {
+      const id = m.sourceId ?? "";
+      const e = by.get(id) ?? { id, name: m.sourceName, count: 0 };
+      e.count++;
+      by.set(id, e);
+    }
+    return [...by.values()].sort((a, b) => b.count - a.count);
+  }, [items]);
+
+  const openMenu = (e: React.MouseEvent, manga: LibraryManga) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, manga });
+  };
+  const menuItems = (m: LibraryManga): MenuItem[] => [
+    { label: "Open", icon: "forward", onSelect: () => nav.push({ name: "manga", mangaId: m.id }) },
+    { label: "Switch source…", icon: "swap", onSelect: () => setMigrating([m]) },
+    {
+      label: "Remove from library",
+      icon: "trash",
+      danger: true,
+      onSelect: async () => {
+        if (!(await confirmDialog(`Remove “${m.title}” from your library? Your progress is kept.`, { confirmLabel: "Remove", danger: true })))
+          return;
+        await setInLibrary(m.id, false).catch((e: Error) => setError(e.message));
+        load();
+      },
+    },
+  ];
 
   return (
     <div className="page">
@@ -89,6 +129,23 @@ export default function Library({ nav }: { nav: Nav }) {
           <span className={update?.running ? "spin" : ""}>
             <Icon name="refresh" size={17} />
           </span>
+        </button>
+        {sources.length > 1 && (
+          <Select
+            value={source}
+            onChange={setSource}
+            ariaLabel="Source"
+            options={[{ value: "all", label: "All sources" }, ...sources.map((s) => ({ value: s.id, label: s.name, hint: String(s.count) }))]}
+          />
+        )}
+        <button
+          className="icon-btn"
+          onClick={() => setMigrating(visible)}
+          disabled={!visible.length}
+          title="Switch the series shown here to another source"
+          aria-label="Switch source"
+        >
+          <Icon name="swap" size={17} />
         </button>
         <Select<Sort>
           value={sort}
@@ -125,6 +182,15 @@ export default function Library({ nav }: { nav: Nav }) {
         />
       )}
 
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.manga)} onClose={() => setMenu(null)} />}
+      {migrating && (
+        <MigrateDialog
+          items={migrating.map((m) => ({ id: m.id, title: m.title, sourceId: m.sourceId ?? "", sourceName: m.sourceName, thumbnailUrl: m.thumbnailUrl }))}
+          onClose={() => setMigrating(null)}
+          onDone={() => load()}
+        />
+      )}
+
       {update?.running && (
         <div className="update-bar">
           <span>Checking for new chapters{update.total ? ` · ${update.finished} of ${update.total}` : "…"}</span>
@@ -150,6 +216,8 @@ export default function Library({ nav }: { nav: Nav }) {
             badge={m.unreadCount || undefined}
             showLibrary={false}
             index={i}
+            subtitle={m.sourceName}
+            onContextMenu={(e) => openMenu(e, m)}
             onClick={() => nav.push({ name: "manga", mangaId: m.id })}
           />
         ))}

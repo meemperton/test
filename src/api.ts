@@ -42,6 +42,7 @@ export interface Manga {
   genre?: string[];
   status?: string;
   sourceId?: string;
+  source?: { name: string } | null;
   realUrl?: string | null;
 }
 
@@ -257,7 +258,7 @@ export async function browseSource(
 
 /* ---------- Manga and chapters ---------- */
 
-const MANGA_FIELDS = "id title thumbnailUrl author artist description genre status sourceId realUrl inLibrary chaptersAge";
+const MANGA_FIELDS = "id title thumbnailUrl author artist description genre status sourceId source { name } realUrl inLibrary chaptersAge";
 const CHAPTER_FIELDS = "id name chapterNumber scanlator uploadDate sourceOrder isRead lastPageRead pageCount lastReadAt";
 
 /** Gets fresh details and chapters from the source. */
@@ -367,6 +368,7 @@ export interface LibraryManga extends Manga {
   unreadCount: number;
   lastReadAt: number; // seconds, 0 if never read
   categoryIds: number[];
+  sourceName: string;
 }
 
 export async function getLibrary(): Promise<LibraryManga[]> {
@@ -376,11 +378,13 @@ export async function getLibrary(): Promise<LibraryManga[]> {
         unreadCount: number;
         latestReadChapter: { lastReadAt: string } | null;
         categories: { nodes: { id: number }[] };
+        source: { name: string } | null;
       })[];
     };
   }>(
     `query { mangas(condition: { inLibrary: true }) { nodes {
-        id title thumbnailUrl unreadCount genre
+        id title thumbnailUrl unreadCount genre sourceId
+        source { name }
         latestReadChapter { lastReadAt }
         categories { nodes { id } }
     } } }`,
@@ -389,6 +393,8 @@ export async function getLibrary(): Promise<LibraryManga[]> {
     ...m,
     lastReadAt: Number(m.latestReadChapter?.lastReadAt ?? 0),
     categoryIds: m.categories.nodes.map((c) => c.id),
+    // A source that's no longer installed has no name: show that instead of nothing.
+    sourceName: m.source?.name ?? "Source not installed",
   }));
 }
 

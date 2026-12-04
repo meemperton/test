@@ -57,16 +57,28 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
   `setupDone` setting; "Run setup again" in Settings.
 - **Sidebar**: Home, Search, Library, History, Settings, Incognito toggle. Full width or a compact **icon rail**
   (Ctrl+S or the button). Narrow windows (≤820 px) always use the rail. The sidebar **never overlaps** the page.
-- **Home**: compact "Continue reading" card + **streak card** (12-week heatmap), "Recently read" row,
+- **Home**: rows of covers use `components/Shelf.tsx` (arrow buttons when there's more to the side, thick
+  visible scrollbar); compact "Continue reading" card + **streak card** (12-week heatmap), "Recently read" row,
   **Discover** (Popular + Latest from the main source, 15-min cache, falls back to the backup source, error with
   Retry).
 - **Search**: one source dropdown (main/backup marked), title search, the source's own filters (tri-state
   genre chips etc.), Popular/Latest, automatic fallback to the backup source for searches, 10-min result cache,
   infinite scroll, Ctrl+K.
-- **Library**: grid with unread badges, categories (chips), sort/filter, **check for new chapters** (engine
-  library update with progress bar), **category manager** (create, rename, reorder, delete).
+- **Library**: grid with unread badges and the **source name under each title**, categories (chips),
+  sort/filter, **source filter** (only when the library uses more than one source), **check for new chapters**
+  (engine library update with progress bar), **category manager** (create, rename, reorder, delete),
+  right-click menu (`components/ContextMenu.tsx`: Open / Switch source / Remove).
+- **Switch source (migrate)** (`migrate.ts`, `components/MigrateDialog.tsx`): from the Library's swap button
+  (all series shown), the right-click menu, or the series page. Pick a source (main suggested), each series
+  is looked up 2 at a time, matches can be changed or searched again; "unsure" warns when no name matches.
+  Matching copes with different names per source: other names are read from descriptions
+  (`parseAltTitles`: "Associated Name(s):", "Alternative Titles:", …), searched if the main title isn't a sure
+  match, then the top 3 candidates' own other names are compared; titles compared by shared words
+  (`similarity`). The move builds a small Mihon backup for the new copy (read = same chapter number read or
+  below the furthest read; page position; history times; categories), restores it, swaps library membership
+  (old copy keeps its progress) and remaps Shiori's reading activity to the new id.
 - **History**: by day, one summary line (streak, chapters, hours), resume buttons.
-- **Series page**: details, Continue (resumes last chapter or next unread), library heart, categories picker,
+- **Series page**: details, "Reading from <source>", Switch source button, Continue (resumes last chapter or next unread), library heart, categories picker,
   chapter list (newest/oldest, mark read/unread, batches of 150), loads from cache and only refreshes from the
   source if older than 30 min.
 - **Reader** (`screens/Reader.tsx`):
@@ -85,6 +97,9 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
     N/P keys, chapter dropdown, labelled Prev/Next.
   - **Progress**: page saved ~0.6 s after stopping, last page marks read; in continuous mode also the position
     within a tall page (chapter meta `shiori.pageOffset`). Incognito saves nothing.
+  - **Smooth scrolling**: the next 10 pages (across chapters) and 2 behind are preloaded 3 at a time
+    (`preloadPages` in `PageImage.tsx`); pages still loading in continuous mode get a placeholder with the
+    chapter's page shape (`--page-ratio`) so the scrollbar doesn't jump; wider, easy-to-grab scrollbar.
   - Pages: spinner, 2 automatic retries, then a Retry button (`components/PageImage.tsx`). Empty chapters
     explained.
 - **Settings**: one grouped page (General, Reading, Sources, Data) + sub-pages Extensions, Storage (cache size,

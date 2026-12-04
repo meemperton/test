@@ -15,7 +15,17 @@ import Icon from "./Icon";
 import { confirmDialog } from "./Confirm";
 
 /** A centred dialog over a dimmed background. Esc or clicking outside closes it. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  wide?: boolean;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -24,7 +34,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   return (
     <div className="dialog-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <motion.div
-        className="dialog"
+        className={`dialog ${wide ? "wide" : ""}`}
         role="dialog"
         aria-label={title}
         initial={{ opacity: 0, y: 12, scale: 0.98 }}

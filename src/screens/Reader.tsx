@@ -15,7 +15,7 @@ import { recordActivity } from "../activity";
 import { dedupeChapters, oldestFirst } from "../chapters";
 import { getSettings, isWebtoon, READER_MODES, updateSettings, useSettings, type ReaderMode } from "../settings";
 import Icon from "../components/Icon";
-import PageImage from "../components/PageImage";
+import PageImage, { preloadPages } from "../components/PageImage";
 import { useSlow } from "../useSlow";
 import Select from "../components/Select";
 
@@ -35,6 +35,8 @@ const AUTO_ADVANCE_MS = 700;
 const MAX_SEGMENTS = 3;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
+/** How many pages to load ahead of the one you're reading. */
+const PRELOAD_AHEAD = 10;
 /** Page width in continuous scroll, in % of the normal width. */
 const STRIP_MIN = 40;
 const STRIP_MAX = 150;
@@ -84,6 +86,12 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
       p.catch(() => pageCache.current.delete(id));
     }
     return p;
+  }, []);
+
+  /** Shape (width ÷ height) of each chapter's pages, from the first page that loaded. */
+  const [pageRatio, setPageRatio] = useState<Record<number, number>>({});
+  const notePageRatio = useCallback((chapterId: number, ratio: number) => {
+    setPageRatio((r) => (r[chapterId] ? r : { ...r, [chapterId]: ratio }));
   }, []);
 
   /* ---------- Loading ---------- */
@@ -141,6 +149,24 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
   const nextChapter = nextAfter(current);
   const prevChapter = prevBefore(current);
   const segment = segments.find((s) => s.chapter.id === pos.chapterId);
+
+  // Load the next pages ahead of where you are (and a couple behind), across into the next
+  // chapter when it's already loaded, so scrolling doesn't wait for each page.
+  useEffect(() => {
+    const at = segments.findIndex((s) => s.chapter.id === pos.chapterId);
+    if (at < 0) return;
+    const ahead: string[] = [];
+    const cur = segments[at].pages;
+    for (let i = pos.page; i < cur.length && ahead.length < PRELOAD_AHEAD; i++) ahead.push(cur[i]);
+    for (let si = at + 1; si < segments.length && ahead.length < PRELOAD_AHEAD; si++) {
+      for (const p of segments[si].pages) {
+        if (ahead.length >= PRELOAD_AHEAD) break;
+        ahead.push(p);
+      }
+    }
+    for (let i = Math.max(0, pos.page - 2); i < pos.page; i++) ahead.push(cur[i]);
+    preloadPages(ahead);
+  }, [pos, segments]);
   const total = segment?.pages.length ?? 0;
 
   /** Jump to a chapter (replacing what's on screen). */
@@ -838,7 +864,12 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
           onDoubleClick={onDoubleClick}
         >
           {segments.map((s, si) => (
-            <section key={s.chapter.id} className="strip-chapter">
+            <section
+              key={s.chapter.id}
+              className="strip-chapter"
+              // Pages still loading take this shape, so the strip doesn't jump as they arrive.
+              style={pageRatio[s.chapter.id] ? ({ "--page-ratio": pageRatio[s.chapter.id] } as React.CSSProperties) : undefined}
+            >
               {si > 0 && (
                 <div className="chapter-divider">
                   <span>{s.chapter.name}</span>
@@ -846,7 +877,13 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
               )}
               {s.pages.map((p, i) => (
                 <div key={p} className="strip-frame" data-ch={s.chapter.id} data-page={i}>
-                  <PageImage src={p} index={i} className="strip-page" />
+                  <PageImage
+                    src={p}
+                    index={i}
+                    className="strip-page"
+                    eager={s.chapter.id === pos.chapterId && i >= pos.page - 1 && i <= pos.page + 3}
+                    onSize={(r) => notePageRatio(s.chapter.id, r)}
+                  />
                 </div>
               ))}
             </section>

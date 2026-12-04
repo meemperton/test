@@ -7,6 +7,7 @@
 import { strToU8, zipSync } from "fflate";
 import * as api from "../src/api";
 import { planImport, readEclipseBackup, toMihonBackup } from "../src/backup/eclipse";
+import { findMatches, parseAltTitles, similarity } from "../src/migrate";
 
 const MALFORMED =
   /validation error|FieldUndefined|WrongType|UnknownType|UnknownArgument|MissingFieldArgument|SubselectionRequired|Unknown type|is undefined/i;
@@ -47,6 +48,19 @@ expect("error: site down", /having problems/.test(h("HTTP error 503")));
 expect("error: app bugs keep details", /Validation error/.test(h("Validation error (FieldUndefined@[x])")));
 expect("error: real 404", /couldn't find/.test(h("HTTP error 404")));
 expect("error: 404 inside data isn't a missing page", !/couldn't find/.test(h('Value can\'t be stored ... {"pages":404,"minutes":500} (6438 > 4096)')));
+
+/* ---------- Switching source: matching series that are named differently ---------- */
+
+expect(
+  "other names: WeebCentral style",
+  JSON.stringify(parseAltTitles("Story.\n\nAssociated Name(s):\n- Frieren: Beyond Journey's End\n- 葬送のフリーレン")) ===
+    JSON.stringify(["Frieren: Beyond Journey's End", "葬送のフリーレン"]),
+);
+expect("other names: MangaDex style", parseAltTitles("x\n\nAlternative Titles:\n• Kimetsu no Yaiba\n• 鬼滅の刃").includes("Kimetsu no Yaiba"));
+expect("other names: comma list", parseAltTitles("Alternative Names: Oshi no Ko, My Star\nStatus: x").length === 2);
+expect("other names: none in plain text", parseAltTitles("Akame ga Kill is a story about...").length === 0);
+expect("titles: extras ignored", similarity("Kimetsu no Yaiba", "Kimetsu no Yaiba (Official)") > 0.9);
+expect("titles: different series score low", similarity("One Piece", "One Punch-Man") < 0.6);
 
 /* ---------- Every request the app makes ---------- */
 
@@ -252,6 +266,12 @@ if (mangadex) {
     let pagesOk = false;
     for (const m of popular?.mangas.slice(0, 5) ?? []) {
       const details = await live(`open “${m.title}”`, () => api.fetchMangaAndChapters(m.id), (d) => d.chapters.length > 0, (d) => `${d.chapters.length} chapters`);
+      if (m === popular?.mangas[0]) await live(
+        "switch source: finds the same series",
+        () => findMatches({ id: m.id, title: m.title }, src.id),
+        (r) => r.matches[0]?.id === m.id && r.confident,
+        (r) => `best match “${r.matches[0]?.title ?? "none"}”, sure: ${r.confident}`,
+      );
       for (const c of details?.chapters.slice(0, 3) ?? []) {
         const pages = await live(`pages of ${c.name}`, () => api.fetchChapterPages(c.id), (p) => p.length > 0, (p) => `${p.length} pages`);
         if (pages?.length) {

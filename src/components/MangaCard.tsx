@@ -15,6 +15,8 @@ export default function MangaCard({
   badge,
   showLibrary = true,
   index = 0,
+  subtitle,
+  onContextMenu,
 }: {
   manga: Manga;
   onClick: () => void;
@@ -22,6 +24,9 @@ export default function MangaCard({
   showLibrary?: boolean;
   /** Position in the grid, for the staggered fade-in. */
   index?: number;
+  /** A small grey line under the title (e.g. which source the series is read from). */
+  subtitle?: string;
+  onContextMenu?: (e: React.MouseEvent) => void;
 }) {
   const [fadeIn] = useState(() => !shown.has(manga.id));
   useEffect(() => {
@@ -32,6 +37,7 @@ export default function MangaCard({
       className={`manga-card ${fadeIn ? "appear" : ""}`}
       style={{ "--i": Math.min(index, 24) } as React.CSSProperties}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       title={manga.title}
       whileHover={{ y: -4 }}
       whileTap={{ scale: 0.97 }}
@@ -42,6 +48,7 @@ export default function MangaCard({
         {showLibrary && manga.inLibrary && !badge ? <span className="in-lib">♥</span> : null}
       </div>
       <div className="manga-title">{manga.title}</div>
+      {subtitle && <div className="manga-subtitle">{subtitle}</div>}
     </motion.button>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchMangaAndChapters,
   getMangaAndChapters,
@@ -15,6 +15,7 @@ import { useSettings } from "../settings";
 import Icon from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
 import { CategoryPicker } from "../components/Categories";
+import MigrateDialog from "../components/MigrateDialog";
 import { useSlow } from "../useSlow";
 
 const STATUS: Record<string, string> = {
@@ -37,6 +38,8 @@ function formatDate(ms: string): string {
 
 export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav }) {
   const [manga, setManga] = useState<Manga | null>(null);
+  const [migrating, setMigrating] = useState(false);
+  const movedTo = useRef<number | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [refreshing, setRefreshing] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +182,29 @@ export default function MangaView({ mangaId, nav }: { mangaId: number; nav: Nav 
                 <button className="icon-btn bordered" onClick={() => setPicking(true)} title="Categories" aria-label="Categories">
                   <Icon name="folder" size={16} />
                 </button>
+                <button
+                  className="icon-btn bordered"
+                  onClick={() => setMigrating(true)}
+                  title={`Switch source${manga.source?.name ? ` (now ${manga.source.name})` : ""}`}
+                  aria-label="Switch source"
+                >
+                  <Icon name="swap" size={16} />
+                </button>
               </div>
+              {manga.source?.name && <p className="muted small source-line">Reading from {manga.source.name}</p>}
+              {migrating && (
+                <MigrateDialog
+                  items={[{ id: manga.id, title: manga.title, sourceId: manga.sourceId ?? "", sourceName: manga.source?.name ?? "", thumbnailUrl: manga.thumbnailUrl }]}
+                  onDone={(moved) => {
+                    movedTo.current = moved[0]?.to ?? null;
+                  }}
+                  onClose={() => {
+                    setMigrating(false);
+                    // Switched: show the series on its new source.
+                    if (movedTo.current !== null) nav.replace({ name: "manga", mangaId: movedTo.current });
+                  }}
+                />
+              )}
               {manga.genre && manga.genre.length > 0 && (
                 <div className="tags">
                   {manga.genre.map((g) => (
