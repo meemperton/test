@@ -15,6 +15,7 @@ import MangaCard from "../components/MangaCard";
 import { GridSkeleton } from "../components/Skeleton";
 import { useSlow } from "../useSlow";
 import FilterPanel, { countActive, toFilterChanges, type FilterValues } from "../components/FilterPanel";
+import Select from "../components/Select";
 
 type Mode = "POPULAR" | "LATEST" | "SEARCH";
 
@@ -213,14 +214,18 @@ export default function Search({ nav, initialQuery }: { nav: Nav; initialQuery?:
       </div>
 
       <div className="row source-row-picker">
-        <select className="input source-select" value={sourceId ?? ""} onChange={(e) => setSourceId(e.target.value)} aria-label="Source">
-          {sources?.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-              {s.id === settings.mainSourceId ? " · main" : s.id === settings.backupSourceId ? " · backup" : ` (${s.lang})`}
-            </option>
-          ))}
-        </select>
+        <Select
+          className="source-select"
+          value={sourceId}
+          onChange={setSourceId}
+          ariaLabel="Source"
+          placeholder="Choose a source"
+          options={(sources ?? []).map((s) => ({
+            value: s.id,
+            label: s.name,
+            hint: s.id === settings.mainSourceId ? "main" : s.id === settings.backupSourceId ? "backup" : s.lang,
+          }))}
+        />
         {active.mode !== "SEARCH" && (
           <div className="segmented">
             <button className={active.mode === "POPULAR" ? "active" : ""} onClick={() => setActive({ mode: "POPULAR", query: "", filters: {} })}>

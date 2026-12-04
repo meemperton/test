@@ -18,6 +18,7 @@ import Extensions from "./Extensions";
 import { checkUpdates, useUpdateCount } from "../updates";
 import Icon from "../components/Icon";
 import { checkForUpdate, installUpdate, useAppVersion, useUpdateState } from "../updater";
+import Select from "../components/Select";
 
 type SubPage = "extensions" | "storage" | "backup";
 
@@ -132,13 +133,7 @@ export function Choice<T extends string>({
         <div>{label}</div>
         {desc && <div className="muted small">{desc}</div>}
       </div>
-      <select className="input" value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
+      <Select<T> value={value} onChange={onChange} ariaLabel={label} options={options.map((o) => ({ value: o.id, label: o.name }))} />
     </div>
   );
 }
@@ -183,14 +178,11 @@ function SourcesSection({ onOpen }: { onOpen: (p: SubPage) => void }) {
   }, []);
 
   const picker = (value: string | null, onChange: (v: string | null) => void, none: string) => (
-    <select className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
-      <option value="">{none}</option>
-      {sources.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name} ({s.lang})
-        </option>
-      ))}
-    </select>
+    <Select
+      value={value ?? ""}
+      onChange={(v) => onChange(v || null)}
+      options={[{ value: "", label: none }, ...sources.map((s) => ({ value: s.id, label: s.name, hint: s.lang }))]}
+    />
   );
 
   return (
@@ -477,22 +469,19 @@ function StorageSection() {
               Shiori.
             </div>
           </div>
-          <select
-            className="input"
+          <Select
             value={info.memoryLimitMb}
-            aria-label="Memory limit"
-            onChange={async (e) => {
-              await setMemoryLimit(Number(e.target.value));
+            ariaLabel="Memory limit"
+            onChange={async (mb) => {
+              await setMemoryLimit(mb);
               setSaved(true);
               refresh();
             }}
-          >
-            {info.memoryChoices.map((mb) => (
-              <option key={mb} value={mb}>
-                {mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB` : `${mb} MB`}
-              </option>
-            ))}
-          </select>
+            options={info.memoryChoices.map((mb) => ({
+              value: mb,
+              label: mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB` : `${mb} MB`,
+            }))}
+          />
         </div>
         {info.engineRamBytes > 0 && (
           <p className="muted small">The engine is using {formatBytes(info.engineRamBytes)} right now.</p>

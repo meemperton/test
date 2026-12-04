@@ -264,19 +264,35 @@ button:focus:not(:focus-visible) {
 .input:focus {
   border-color: var(--accent-line);
 }
-select.input option {
-  background: var(--surface);
-}
 .check {
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
 }
-.check input,
-.cat-check input,
-.panel-check input {
-  accent-color: var(--accent);
+/* Checkboxes in the app's style (the switch toggles have their own look). */
+input[type="checkbox"]:not(.switch) {
+  -webkit-appearance: none;
+  appearance: none;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--surface-2) center / 12px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 0.12s var(--ease),
+    border-color 0.12s var(--ease);
+}
+input[type="checkbox"]:not(.switch):hover {
+  border-color: var(--muted);
+}
+input[type="checkbox"]:not(.switch):checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c0d08' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E");
 }
 
 .segmented {
@@ -404,8 +420,37 @@ select.input option {
   transform: translateX(16px);
   background: #fff;
 }
+/* Sliders: a thin grey track and a coral knob, instead of Windows' own slider. */
 input[type="range"] {
-  accent-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 0 0 4px transparent;
+  transition: box-shadow 0.15s var(--ease);
+}
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+input[type="range"]:focus-visible {
+  outline: none;
 }
 
 .error {
@@ -1304,7 +1349,7 @@ section > h2 {
 .card > .setting-row:first-child {
   border-top: 0;
 }
-.setting-row select {
+.setting-row .select {
   min-width: 210px;
 }
 .setting-row input[type="range"] {
@@ -1651,17 +1696,6 @@ section > h2 {
 }
 .chapter-select {
   max-width: 420px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
-}
-.chapter-select option {
-  background: var(--surface);
 }
 .incognito-pill {
   margin-left: 8px;
@@ -2040,7 +2074,7 @@ section > h2 {
   .setting-row {
     flex-wrap: wrap;
   }
-  .setting-row select {
+  .setting-row .select {
     min-width: 0;
     width: 100%;
   }
@@ -2261,4 +2295,119 @@ img.is-failed {
 }
 .cover img.fade-on-load.loaded {
   opacity: 1;
+}
+
+/* ---------- Dropdowns (components/Select.tsx) ---------- */
+
+.select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.select-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select svg {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.15s var(--ease);
+}
+.select.open svg {
+  transform: rotate(180deg);
+}
+.select-input {
+  max-width: 100%;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+}
+.select-input:hover {
+  border-color: var(--muted);
+}
+.select-input.open {
+  border-color: var(--accent-line);
+}
+.select-plain {
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-weight: 600;
+}
+.select-plain:hover,
+.select-plain.open {
+  background: var(--surface-2);
+}
+.select-hint {
+  color: var(--muted);
+  font-weight: 400;
+}
+.select-list {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  outline: none;
+  animation: fade-in 0.12s var(--ease);
+  scrollbar-width: thin;
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.select-option.active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.select-option.chosen {
+  color: var(--accent);
+}
+.select-option svg {
+  flex-shrink: 0;
+}
+
+/* Text you select (e.g. a description) is tinted coral instead of Windows blue. */
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* ---------- "Are you sure?" questions (components/Confirm.tsx) ---------- */
+
+.confirm-scrim {
+  z-index: 1100;
+}
+.confirm-dialog {
+  width: min(360px, 100%);
+}
+.confirm-dialog p {
+  margin: 2px 0 4px;
+  line-height: 1.5;
+}
+.confirm-actions {
+  justify-content: flex-end;
 }

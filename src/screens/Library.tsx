@@ -13,6 +13,7 @@ import MangaCard from "../components/MangaCard";
 import Icon from "../components/Icon";
 import { GridSkeleton } from "../components/Skeleton";
 import { CategoryManager } from "../components/Categories";
+import Select from "../components/Select";
 
 type Sort = "recent" | "title" | "unread";
 
@@ -89,11 +90,16 @@ export default function Library({ nav }: { nav: Nav }) {
             <Icon name="refresh" size={17} />
           </span>
         </button>
-        <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          <option value="recent">Recently read</option>
-          <option value="title">Title</option>
-          <option value="unread">Most unread</option>
-        </select>
+        <Select<Sort>
+          value={sort}
+          onChange={setSort}
+          ariaLabel="Sort by"
+          options={[
+            { value: "recent", label: "Recently read" },
+            { value: "title", label: "Title" },
+            { value: "unread", label: "Most unread" },
+          ]}
+        />
       </header>
 
       <div className="chips tabs-row">

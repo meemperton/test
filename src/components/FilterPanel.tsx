@@ -1,4 +1,5 @@
 import type { Filter, FilterChange, TriState } from "../api";
+import Select from "./Select";
 
 /** What the user changed, keyed "i" for top-level filters and "i.j" for filters inside a group. */
 export type FilterValues = Record<string, unknown>;
@@ -68,13 +69,7 @@ function Leaf({
       return (
         <label className="filter-field">
           <span>{f.name}</span>
-          <select className="input" value={(value as number) ?? f.default} onChange={(e) => onChange(Number(e.target.value))}>
-            {f.values.map((v, i) => (
-              <option key={i} value={i}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <Select value={(value as number) ?? f.default} options={f.values.map((v, i) => ({ value: i, label: v }))} onChange={onChange} ariaLabel={f.name} />
         </label>
       );
     case "SortFilter": {
@@ -83,17 +78,13 @@ function Leaf({
         <label className="filter-field">
           <span>{f.name}</span>
           <div className="row">
-            <select
-              className="input grow"
+            <Select
+              className="grow"
               value={cur.index}
-              onChange={(e) => onChange({ index: Number(e.target.value), ascending: cur.ascending })}
-            >
-              {f.values.map((v, i) => (
-                <option key={i} value={i}>
-                  {v}
-                </option>
-              ))}
-            </select>
+              options={f.values.map((v, i) => ({ value: i, label: v }))}
+              onChange={(i) => onChange({ index: i, ascending: cur.ascending })}
+              ariaLabel={f.name}
+            />
             <button className="btn" onClick={() => onChange({ index: cur.index, ascending: !cur.ascending })}>
               {cur.ascending ? "↑ Asc" : "↓ Desc"}
             </button>

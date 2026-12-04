@@ -112,6 +112,10 @@ A Windows desktop manga reader (Eclipse-style) that uses **Mihon/Tachiyomi exten
 
 ## Design (current)
 
+No native browser/Windows UI: dropdowns are `components/Select.tsx` (never `<select>`), yes/no questions are
+`confirmDialog` from `components/Confirm.tsx` (never `confirm()`), checkboxes and sliders are restyled in CSS,
+and `main.tsx` blocks the browser right-click menu (except in text fields) and browser shortcuts (F5, Ctrl+R/F/P…).
+
 Flat **dark** UI, **one accent colour: coral `#ff8a6b`** (from the icon), everything else grey; covers carry
 the colour. No gradients, glass or blur (an earlier Arc-style gradient/glass version was rejected as
 superficial). Tokens at the top of `src/styles.css`. Owner preferences: minimal, no redundant elements,

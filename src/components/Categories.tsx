@@ -12,6 +12,7 @@ import {
   type Category,
 } from "../api";
 import Icon from "./Icon";
+import { confirmDialog } from "./Confirm";
 
 /** A centred dialog over a dimmed background. Esc or clicking outside closes it. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
@@ -135,7 +136,10 @@ export function CategoryManager({ onClose, onChanged }: { onClose: () => void; o
               </button>
               <button
                 className="icon-btn danger-icon"
-                onClick={() => confirm(`Delete “${c.name}”? Series in it stay in your library.`) && run(() => deleteCategory(c.id))}
+                onClick={async () =>
+                  (await confirmDialog(`Delete “${c.name}”? Series in it stay in your library.`, { confirmLabel: "Delete", danger: true })) &&
+                  run(() => deleteCategory(c.id))
+                }
                 aria-label={`Delete ${c.name}`}
               >
                 <Icon name="trash" size={15} />

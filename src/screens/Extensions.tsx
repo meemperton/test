@@ -11,6 +11,8 @@ import {
 } from "../api";
 import { langName } from "../lang";
 import { updateSettings, useSettings } from "../settings";
+import Select from "../components/Select";
+import { confirmDialog } from "../components/Confirm";
 
 export default function Extensions({ showIntro = true }: { showIntro?: boolean }) {
   const [stores, setStores] = useState<ExtensionStore[]>([]);
@@ -58,7 +60,11 @@ export default function Extensions({ showIntro = true }: { showIntro?: boolean }
   };
 
   const onRemoveRepo = async (url: string) => {
-    if (!confirm("Remove this repository? Extensions you already installed stay installed.")) return;
+    const ok = await confirmDialog("Remove this repository? Extensions you already installed stay installed.", {
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await removeStore(url);
       await refresh();
@@ -180,14 +186,12 @@ export default function Extensions({ showIntro = true }: { showIntro?: boolean }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select className="input" value={lang} onChange={(e) => setLang(e.target.value)}>
-          <option value="all">All languages</option>
-          {langs.map((l) => (
-            <option key={l} value={l}>
-              {langName(l)}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={lang}
+          onChange={setLang}
+          ariaLabel="Language"
+          options={[{ value: "all", label: "All languages" }, ...langs.map((l) => ({ value: l, label: langName(l) }))]}
+        />
         <label className="check">
           <input type="checkbox" checked={showNsfw} onChange={(e) => setShowNsfw(e.target.checked)} /> Show 18+
         </label>

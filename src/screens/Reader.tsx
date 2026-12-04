@@ -17,6 +17,7 @@ import { getSettings, isWebtoon, READER_MODES, updateSettings, useSettings, type
 import Icon from "../components/Icon";
 import PageImage from "../components/PageImage";
 import { useSlow } from "../useSlow";
+import Select from "../components/Select";
 
 interface Segment {
   chapter: Chapter;
@@ -665,18 +666,14 @@ export default function Reader({ mangaId, chapterId, nav }: { mangaId: number; c
             {title}
             {incognito && <span className="incognito-pill">Incognito</span>}
           </div>
-          <select
+          <Select
+            variant="plain"
             className="chapter-select"
             value={pos.chapterId}
-            aria-label="Chapter"
-            onChange={(e) => goToChapter(chapters.find((c) => c.id === Number(e.target.value)))}
-          >
-            {chapterOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            ariaLabel="Chapter"
+            options={chapterOptions.map((c) => ({ value: c.id, label: c.name }))}
+            onChange={(id) => goToChapter(chapters.find((c) => c.id === id))}
+          />
         </div>
         <span className="grow" />
         {widthHint !== null && !zoomed && <span className="width-hint">Page width {widthHint}%</span>}
