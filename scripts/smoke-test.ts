@@ -46,6 +46,7 @@ expect("error: cloudflare", /Cloudflare/.test(h("HTTP error 403")));
 expect("error: timeout", /too long/.test(h("java.net.SocketTimeoutException: timeout")));
 expect("error: site down", /having problems/.test(h("HTTP error 503")));
 expect("error: app bugs keep details", /Validation error/.test(h("Validation error (FieldUndefined@[x])")));
+expect("error: rate limit", /too many requests/i.test(h("keiyoushi.b.d: Too many requests, please try again in 1 seconds.")));
 expect("error: real 404", /couldn't find/.test(h("HTTP error 404")));
 expect("error: 404 inside data isn't a missing page", !/couldn't find/.test(h('Value can\'t be stored ... {"pages":404,"minutes":500} (6438 > 4096)')));
 

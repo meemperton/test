@@ -120,6 +120,7 @@ const MALFORMED = /validation error|FieldUndefined|WrongType|UnknownType|Unknown
 export function humanizeError(raw: string): string {
   if (MALFORMED.test(raw)) return raw; // a bug in the app: keep the details
   const msg = raw.replace(/Exception while fetching data \([^)]*\) : /g, "").trim();
+  if (/too many requests|\b429\b|rate.?limit/i.test(msg)) return "The source says it's getting too many requests. Wait a few seconds and try again.";
   if (/timeout|timed out/i.test(msg)) return "The source took too long to respond. Try again in a moment.";
   if (/UnknownHost|No such host|Unable to resolve|ConnectException|failed to connect|Network is unreachable/i.test(msg))
     return "Couldn't reach the source's website. Check your internet connection.";
@@ -132,7 +133,7 @@ export function humanizeError(raw: string): string {
   return msg || "Something went wrong.";
 }
 
-export async function gql<T>(query: string, variables: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
+export async function gql<T>(query: string, variables: Record<string, unknown> = {}, timeoutMs?: number, attempt = 0): Promise<T> {
   const ms = timeoutMs ?? (SLOW_REQUEST.test(query) ? SOURCE_TIMEOUT_MS : ENGINE_TIMEOUT_MS);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
@@ -155,7 +156,15 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
   const body = await res.json().catch(() => null);
   if (!res.ok && !body) throw new ApiError(`The manga engine answered with an error (${res.status}).`);
   if (body?.errors?.length) {
-    throw new ApiError(humanizeError(body.errors.map((e: { message: string }) => e.message).join("\n")));
+    const raw = body.errors.map((e: { message: string }) => e.message).join("\n");
+    // A source asking us to slow down ("try again in 1 seconds"): wait that long and try again, twice at most.
+    const limited = /too many requests/i.test(raw);
+    if (limited && attempt < 2 && SLOW_REQUEST.test(query)) {
+      const secs = Number(raw.match(/in (\d+) second/i)?.[1] ?? 2);
+      await new Promise((r) => setTimeout(r, Math.min(Math.max(secs, 1), 10) * 1000 + 300));
+      return gql<T>(query, variables, timeoutMs, attempt + 1);
+    }
+    throw new ApiError(humanizeError(raw));
   }
   return body.data as T;
 }
