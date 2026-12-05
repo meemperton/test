@@ -421,7 +421,7 @@ export async function getHistory(limit = 200): Promise<HistoryItem[]> {
   const d = await gql<{ chapters: { nodes: (Chapter & { lastReadAt: string; manga: Manga })[] } }>(
     `query($first: Int!) {
        chapters(filter: { lastReadAt: { greaterThan: "0" } }, order: [{ by: LAST_READ_AT, byType: DESC }], first: $first) {
-         nodes { ${CHAPTER_FIELDS} manga { id title thumbnailUrl inLibrary } }
+         nodes { ${CHAPTER_FIELDS} manga { id title thumbnailUrl inLibrary source { name } } }
        }
      }`,
     { first: limit },

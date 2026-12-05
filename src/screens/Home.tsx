@@ -83,6 +83,7 @@ export default function Home({ nav }: { nav: Nav }) {
               {current.manga.title}
             </button>
             <div className="muted">
+              {current.manga.source?.name && `${current.manga.source.name} · `}
               {current.chapter.name}
               {!current.chapter.isRead && current.chapter.pageCount > 0 && ` · page ${current.chapter.lastPageRead + 1} of ${current.chapter.pageCount}`}
             </div>
@@ -124,7 +125,8 @@ export default function Home({ nav }: { nav: Nav }) {
               <button key={h.manga.id} className="shelf-item" onClick={() => resume(h)} title={`Resume ${h.manga.title}`}>
                 <Cover src={h.manga.thumbnailUrl} title={h.manga.title} mangaId={h.manga.id} />
                 <div className="shelf-title">{h.manga.title}</div>
-                <div className="shelf-sub muted">{h.chapter.name}</div>
+                <div className="shelf-sub muted">{h.manga.source?.name ?? h.chapter.name}</div>
+                {h.manga.source?.name && <div className="shelf-sub muted">{h.chapter.name}</div>}
               </button>
             ))}
           </Shelf>

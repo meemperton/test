@@ -81,6 +81,7 @@ export default function History({ nav }: { nav: Nav }) {
                 <div className="grow">
                   <div className="row-title">{it.manga.title}</div>
                   <div className="muted small">
+                    {it.manga.source?.name && `${it.manga.source.name} · `}
                     {it.chapter.name}
                     {!it.chapter.isRead && it.chapter.pageCount > 0 && ` · Page ${it.chapter.lastPageRead + 1} / ${it.chapter.pageCount}`}
                     {" · "}
